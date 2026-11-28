@@ -13,3 +13,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Configuración local de Android Studio (dispositivos de cada máquina)
+/.idea/deploymentTargetSelector.xml
+/.idea/deviceManager.xml
