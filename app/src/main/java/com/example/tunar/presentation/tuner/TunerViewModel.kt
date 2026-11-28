@@ -4,10 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.tunar.domain.model.AudioCaptureException
 import com.example.tunar.domain.model.BuiltInPresets
+import com.example.tunar.domain.model.NoteName
 import com.example.tunar.domain.model.Pitch
 import com.example.tunar.domain.model.PitchEstimate
 import com.example.tunar.domain.model.TunerReading
 import com.example.tunar.domain.model.TuningProfile
+import com.example.tunar.domain.model.TuningSystem
 import com.example.tunar.domain.repository.DetectionConfigRepository
 import com.example.tunar.domain.repository.TuningProfileRepository
 import com.example.tunar.domain.usecase.AnalyzePitchUseCase
@@ -153,10 +155,11 @@ class TunerViewModel(
 
     fun onPickerDismissed() = local.update { it.copy(picker = null) }
 
-    fun onPitchPicked(pitch: Pitch) {
+    /** Confirmación del editor de cuerda: nota, octava y ajuste manual en céntimos. */
+    fun onStringEdited(pitch: Pitch, centsOffset: Double) {
         val index = local.value.picker ?: return
         local.update { it.copy(picker = null) }
-        launchEdit(TunerMessage.INVALID_NOTE) { editProProfile.changeString(index, pitch) }
+        launchEdit(TunerMessage.INVALID_STRING) { editProProfile.changeString(index, pitch, centsOffset) }
     }
 
     // --- Modo Pro --------------------------------------------------------------------------
@@ -185,7 +188,13 @@ class TunerViewModel(
     fun onReferenceChanged(referenceHz: Double) =
         launchEdit(TunerMessage.INVALID_REFERENCE) { editProProfile.setReference(referenceHz) }
 
-    fun onMessageShown() = local.update { it.copy(message = null) }
+    fun onTuningSystemSelected(system: TuningSystem) =
+        launchEdit(TunerMessage.INVALID_STRING) { editProProfile.setTuningSystem(system) }
+
+    fun onTonicSelected(tonic: NoteName) =
+        launchEdit(TunerMessage.INVALID_STRING) { editProProfile.setTonic(tonic) }
+
+    fun onMessageShown() =local.update { it.copy(message = null) }
 
     private fun launchEdit(onFailure: TunerMessage, action: suspend () -> Result<TuningProfile>) {
         if (mode != TunerMode.PRO) return

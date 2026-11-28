@@ -38,7 +38,8 @@
     <string name="string_edit_description">Cuerda %1$d, %2$s. Tocar para cambiar la nota</string>
     <string name="hint_auto">Detecta la cuerda automáticamente. Tocá una para fijarla.</string>
     <string name="hint_locked">Cuerda fijada. Tocala de nuevo para volver al modo automático.</string>
-    <string name="hint_editing">Tocá una cuerda para cambiar su nota.</string>
+    <string name="hint_editing">Tocá una cuerda para cambiar su nota o su ajuste fino.</string>
+    <string name="string_with_offset">%1$s %2$s ¢</string>
 
     <!-- Modo Pro -->
     <string name="preset_label">Afinación: %1$s</string>
@@ -55,15 +56,29 @@
     <string name="strings_add">Agregar cuerda grave</string>
     <string name="strings_remove">Quitar cuerda grave</string>
     <string name="strings_hint">De 4 a 8</string>
-    <string name="picker_title">Nota de la cuerda %1$d</string>
+    <string name="picker_title">Cuerda %1$d</string>
     <string name="picker_note">Nota</string>
     <string name="picker_octave">Octava</string>
     <string name="picker_confirm">Usar %1$s</string>
     <string name="cancel">Cancelar</string>
+    <string name="fine_title">Ajuste fino</string>
+    <string name="fine_decrease">Bajar %1$s céntimos</string>
+    <string name="fine_increase">Subir %1$s céntimos</string>
+    <string name="fine_reset">Sin ajuste</string>
+    <string name="fine_total">Por el sistema (%1$s): %2$s ¢ · total %3$s ¢</string>
+    <string name="fine_hint_equal">De −50 a +50 ¢ respecto de la nota temperada.</string>
+    <string name="system_title">Sistema de afinación</string>
+    <string name="system_equal_short">Igual</string>
+    <string name="system_just_short">Justa</string>
+    <string name="system_pythagorean_short">Pitagórica</string>
+    <string name="tonic_label">Tónica: %1$s</string>
+    <string name="tonic_choose">Elegir tónica</string>
+    <string name="tonic_hint">Los intervalos se miden desde esta nota.</string>
+    <string name="tonic_hint_equal">En temperamento igual no hace falta tónica.</string>
 
     <!-- Mensajes -->
     <string name="msg_max_strings">El máximo es 8 cuerdas.</string>
     <string name="msg_min_strings">El mínimo es 4 cuerdas.</string>
     <string name="msg_invalid_reference">La referencia debe estar entre 400 y 480 Hz.</string>
-    <string name="msg_invalid_note">Esa nota está fuera del rango soportado (B0 a E5).</string>
+    <string name="msg_invalid_string">No se pudo aplicar el cambio: la nota debe estar entre B0 y E5 y el ajuste entre −50 y +50 céntimos.</string>
 </resources>

@@ -17,8 +17,11 @@ sealed interface TunerReading {
     /**
      * Altura detectada y comparada con la cuerda objetivo.
      *
-     * @param detectedPitch nota más cercana a lo que suena (puede no ser la de la cuerda).
-     * @param centsFromTarget desvío respecto de la nota de la cuerda: es lo que se afina.
+     * @param detectedPitch nota que suena: la de la cuerda si está a menos de medio semitono
+     * de su objetivo; si no, la nota temperada más cercana.
+     * @param targetOffsetCents desvío del objetivo respecto del temperamento igual
+     * (sistema de afinación + ajuste manual). 0 en una afinación temperada sin ajustes.
+     * @param centsFromTarget desvío respecto del objetivo de la cuerda: es lo que se afina.
      */
     data class Detected(
         val frequencyHz: Double,
@@ -26,6 +29,7 @@ sealed interface TunerReading {
         val targetStringIndex: Int,
         val targetPitch: Pitch,
         val targetFrequencyHz: Double,
+        val targetOffsetCents: Double = 0.0,
         val centsFromTarget: Double,
         val status: TuningStatus,
     ) : TunerReading

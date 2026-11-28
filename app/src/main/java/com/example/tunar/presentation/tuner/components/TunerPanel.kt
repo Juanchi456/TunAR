@@ -135,9 +135,11 @@ private fun DetectedReading(reading: TunerReading.Detected, stringCount: Int) {
             modifier = Modifier.padding(bottom = 14.dp),
         )
     }
+    val targetLabel = if (abs(reading.targetOffsetCents) < 0.05) reading.targetPitch.label
+    else stringResource(R.string.string_with_offset, reading.targetPitch.label, formatSignedCents(reading.targetOffsetCents))
     Text(
         text = stringResource(
-            R.string.target_line, stringNumber, reading.targetPitch.label, formatHz(reading.targetFrequencyHz),
+            R.string.target_line, stringNumber, targetLabel, formatHz(reading.targetFrequencyHz),
         ),
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

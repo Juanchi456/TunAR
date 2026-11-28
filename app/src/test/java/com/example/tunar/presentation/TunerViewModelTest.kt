@@ -10,6 +10,7 @@ import com.example.tunar.domain.model.Pitch
 import com.example.tunar.domain.model.PitchSample
 import com.example.tunar.domain.model.SampleRateMeasurement
 import com.example.tunar.domain.model.TuningStatus
+import com.example.tunar.domain.model.TuningSystem
 import com.example.tunar.domain.music.TuningMath
 import com.example.tunar.domain.repository.AudioRepository
 import com.example.tunar.domain.usecase.AnalyzePitchUseCase
@@ -119,9 +120,10 @@ class TunerViewModelTest {
         pro.onToggleEditing()
         pro.onAddString()
         pro.onStringTapped(0)
-        pro.onPitchPicked(Pitch(NoteName.A, 1))
+        pro.onStringEdited(Pitch(NoteName.A, 1), centsOffset = -3.04)
         assertEquals(7, pro.uiState.value.profile.strings.size)
         assertEquals("A1", pro.uiState.value.profile.strings.first().pitch.label)
+        assertEquals(-3.0, pro.uiState.value.profile.strings.first().centsOffset, 0.0)
         assertEquals(null, pro.uiState.value.matchingPreset)
 
         // Básico ignora la edición y sigue en estándar.
@@ -138,7 +140,32 @@ class TunerViewModelTest {
     }
 
     @Test
-    fun `fijar una cuerda cambia el objetivo`() = runTest(dispatcher) {
+    fun `sistema y tonica en modo Pro`() = runTest(dispatcher) {
+        val pro = viewModel(TunerMode.PRO)
+        backgroundScope.launch { pro.uiState.collect {} }
+        pro.onPermissionResult(MicPermission.GRANTED)
+        pro.onPresetSelected(BuiltInPresets.OPEN_D)
+        pro.onTuningSystemSelected(TuningSystem.JUST_INTONATION)
+        assertEquals(TuningSystem.JUST_INTONATION, pro.uiState.value.profile.tuningSystem)
+        assertEquals(null, pro.uiState.value.matchingPreset)
+
+        // Un F#3 temperado queda 13,7 ¢ agudo para la tercera justa sobre D.
+        val fSharp = TuningMath.frequencyOf(Pitch(NoteName.F_SHARP, 3), 440.0)
+        repeat(2) { audio.samples.emit(pitched(fSharp)) }
+        val reading = (pro.uiState.value.display as TunerDisplay.Reading).reading
+        assertEquals(3, reading.targetStringIndex)
+        assertEquals(13.69, reading.centsFromTarget, 0.01)
+
+        pro.onTonicSelected(NoteName.F_SHARP)
+        assertEquals(NoteName.F_SHARP, pro.uiState.value.profile.tonic)
+
+        // Volver a temperamento igual recupera el preset (la tónica no cuenta).
+        pro.onTuningSystemSelected(TuningSystem.EQUAL_TEMPERAMENT)
+        assertEquals(BuiltInPresets.OPEN_D.id, pro.uiState.value.matchingPreset?.id)
+    }
+
+    @Test
+    fun `fijar una cuerda cambia el objetivo`()= runTest(dispatcher) {
         val vm = viewModel(TunerMode.BASIC)
         backgroundScope.launch { vm.uiState.collect {} }
         vm.onPermissionResult(MicPermission.GRANTED)

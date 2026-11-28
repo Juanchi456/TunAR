@@ -1,20 +1,28 @@
 package com.example.tunar.domain.usecase
 
+import com.example.tunar.domain.model.NoteName
 import com.example.tunar.domain.model.Pitch
 import com.example.tunar.domain.model.TuningProfile
+import com.example.tunar.domain.model.TuningSystem
 import com.example.tunar.domain.repository.TuningProfileRepository
 
 /**
  * Edición del perfil del Modo Pro (RF02). Cada operación valida las reglas del
- * [TuningProfile] (4 a 8 cuerdas, rango de notas y de referencia) y, si son válidas,
+ * [TuningProfile] (4 a 8 cuerdas, rango de notas, de referencia y de ajuste manual) y, si son válidas,
  * reemplaza el perfil activo, con lo que el afinador usa la nueva configuración al instante.
  */
 class EditProProfileUseCase(private val repository: TuningProfileRepository) {
 
     suspend fun selectPreset(preset: TuningProfile) = repository.setActiveProProfile(preset)
 
-    suspend fun changeString(index: Int, pitch: Pitch): Result<TuningProfile> =
-        edit { it.withStringPitch(index, pitch) }
+    /** Cambia la nota y el ajuste manual de una cuerda en una sola edición. */
+    suspend fun changeString(index: Int, pitch: Pitch, centsOffset: Double): Result<TuningProfile> =
+        edit { it.withStringPitch(index, pitch).withStringCents(index, centsOffset) }
+
+    suspend fun setTuningSystem(system: TuningSystem): Result<TuningProfile> =
+        edit { it.withTuningSystem(system) }
+
+    suspend fun setTonic(tonic: NoteName): Result<TuningProfile> = edit { it.withTonic(tonic) }
 
     suspend fun addString(): Result<TuningProfile> = edit { it.withAddedString() }
 

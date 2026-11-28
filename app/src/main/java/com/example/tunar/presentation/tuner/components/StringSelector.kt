@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.tunar.R
 import com.example.tunar.domain.model.StringConfig
+import kotlin.math.abs
 
 /**
  * Fila de cuerdas, de la más grave (izquierda) a la más aguda (derecha).
@@ -39,6 +40,8 @@ import com.example.tunar.domain.model.StringConfig
 @Composable
 fun StringSelector(
     strings: List<StringConfig>,
+    /** Desvío de cada cuerda respecto del temperamento igual (sistema + ajuste manual). */
+    offsetsCents: List<Double>,
     activeIndex: Int?,
     lockedIndex: Int?,
     isEditing: Boolean,
@@ -49,14 +52,18 @@ fun StringSelector(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        val showOffsets = offsetsCents.any { abs(it) >= 0.05 }
         strings.forEachIndexed { index, string ->
             val active = index == activeIndex
             val locked = index == lockedIndex
             val number = strings.size - index
+            val offset = offsetsCents.getOrNull(index)?.takeIf { abs(it) >= 0.05 }
+            val noteText = if (offset == null) string.pitch.label
+            else stringResource(R.string.string_with_offset, string.pitch.label, formatSignedCents(offset))
             val description = when {
-                isEditing -> stringResource(R.string.string_edit_description, number, string.pitch.label)
-                locked -> stringResource(R.string.string_locked_description, number, string.pitch.label)
-                else -> stringResource(R.string.string_description, number, string.pitch.label)
+                isEditing -> stringResource(R.string.string_edit_description, number, noteText)
+                locked -> stringResource(R.string.string_locked_description, number, noteText)
+                else -> stringResource(R.string.string_description, number, noteText)
             }
             OutlinedCard(
                 onClick = { onStringTapped(index) },
@@ -90,6 +97,15 @@ fun StringSelector(
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                     )
+                    // Si alguna cuerda tiene desvío, todas reservan la línea para que midan lo mismo.
+                    if (showOffsets) {
+                        Text(
+                            text = offset?.let { formatSignedCents(it) } ?: " ",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                        )
+                    }
                     when {
                         isEditing -> Icon(Icons.Filled.Edit, null, Modifier.size(16.dp))
                         locked -> Icon(Icons.Filled.Lock, null, Modifier.size(16.dp))

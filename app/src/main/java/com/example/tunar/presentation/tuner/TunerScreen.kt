@@ -36,12 +36,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.tunar.R
+import com.example.tunar.domain.model.NoteName
+import com.example.tunar.domain.model.Pitch
 import com.example.tunar.domain.model.TuningProfile
+import com.example.tunar.domain.model.TuningSystem
 import com.example.tunar.presentation.common.KeepScreenOn
 import com.example.tunar.presentation.common.rememberMicPermission
 import com.example.tunar.presentation.tuner.components.EditPanel
-import com.example.tunar.presentation.tuner.components.NotePickerSheet
 import com.example.tunar.presentation.tuner.components.PresetSelector
+import com.example.tunar.presentation.tuner.components.StringEditorSheet
 import com.example.tunar.presentation.tuner.components.StringSelector
 import com.example.tunar.presentation.tuner.components.TunerPanel
 
@@ -69,7 +72,9 @@ fun TunerRoute(
             onReferenceChanged = viewModel::onReferenceChanged,
             onAddString = viewModel::onAddString,
             onRemoveString = viewModel::onRemoveString,
-            onPitchPicked = viewModel::onPitchPicked,
+            onStringEdited = viewModel::onStringEdited,
+            onTuningSystemSelected = viewModel::onTuningSystemSelected,
+            onTonicSelected = viewModel::onTonicSelected,
             onPickerDismissed = viewModel::onPickerDismissed,
             onMessageShown = viewModel::onMessageShown,
             onOpenCalibration = onOpenCalibration,
@@ -87,7 +92,9 @@ class TunerActions(
     val onReferenceChanged: (Double) -> Unit = {},
     val onAddString: () -> Unit = {},
     val onRemoveString: () -> Unit = {},
-    val onPitchPicked: (com.example.tunar.domain.model.Pitch) -> Unit = {},
+    val onStringEdited: (Pitch, Double) -> Unit = { _, _ -> },
+    val onTuningSystemSelected: (TuningSystem) -> Unit = {},
+    val onTonicSelected: (NoteName) -> Unit = {},
     val onPickerDismissed: () -> Unit = {},
     val onMessageShown: () -> Unit = {},
     val onOpenCalibration: () -> Unit = {},
@@ -164,6 +171,7 @@ fun TunerScreen(state: TunerUiState, actions: TunerActions) {
 
             StringSelector(
                 strings = state.profile.strings,
+                offsetsCents = state.profile.strings.indices.map { state.profile.totalOffsetCents(it) },
                 activeIndex = state.activeStringIndex,
                 lockedIndex = state.lockedStringIndex,
                 isEditing = state.isEditing,
@@ -196,6 +204,8 @@ fun TunerScreen(state: TunerUiState, actions: TunerActions) {
                     EditPanel(
                         profile = state.profile,
                         onReferenceChanged = actions.onReferenceChanged,
+                        onTuningSystemSelected = actions.onTuningSystemSelected,
+                        onTonicSelected = actions.onTonicSelected,
                         onAddString = actions.onAddString,
                         onRemoveString = actions.onRemoveString,
                     )
@@ -206,10 +216,13 @@ fun TunerScreen(state: TunerUiState, actions: TunerActions) {
     }
 
     state.pickerStringIndex?.let { index ->
-        NotePickerSheet(
+        StringEditorSheet(
             stringNumber = state.profile.strings.size - index,
             current = state.profile.strings[index].pitch,
-            onConfirm = actions.onPitchPicked,
+            currentCents = state.profile.strings[index].centsOffset,
+            system = state.profile.tuningSystem,
+            tonic = state.profile.tonic,
+            onConfirm = actions.onStringEdited,
             onDismiss = actions.onPickerDismissed,
         )
     }
@@ -221,6 +234,6 @@ private fun messageFor(message: TunerMessage): String = stringResource(
         TunerMessage.MAX_STRINGS -> R.string.msg_max_strings
         TunerMessage.MIN_STRINGS -> R.string.msg_min_strings
         TunerMessage.INVALID_REFERENCE -> R.string.msg_invalid_reference
-        TunerMessage.INVALID_NOTE -> R.string.msg_invalid_note
+        TunerMessage.INVALID_STRING -> R.string.msg_invalid_string
     },
 )

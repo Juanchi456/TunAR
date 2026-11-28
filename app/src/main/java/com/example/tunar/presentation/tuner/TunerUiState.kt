@@ -32,7 +32,7 @@ sealed interface TunerDisplay {
 }
 
 /** Mensajes puntuales (snackbar) por acciones de edición que no se pudieron aplicar. */
-enum class TunerMessage { MAX_STRINGS, MIN_STRINGS, INVALID_REFERENCE, INVALID_NOTE }
+enum class TunerMessage { MAX_STRINGS, MIN_STRINGS, INVALID_REFERENCE, INVALID_STRING }
 
 data class TunerUiState(
     val mode: TunerMode,

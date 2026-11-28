@@ -21,6 +21,9 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,7 +37,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.tunar.R
+import com.example.tunar.domain.model.NoteName
 import com.example.tunar.domain.model.TuningProfile
+import com.example.tunar.domain.model.TuningSystem
 import java.util.Locale
 
 /** Selector de preset (Modo Pro). Muestra "Personalizado" si el perfil no coincide con ninguno. */
@@ -89,11 +94,13 @@ fun PresetSelector(
     }
 }
 
-/** Panel de edición del Modo Pro: frecuencia de referencia y cantidad de cuerdas. */
+/** Panel de edición del Modo Pro: referencia, sistema de afinación, tónica y cantidad de cuerdas. */
 @Composable
 fun EditPanel(
     profile: TuningProfile,
     onReferenceChanged: (Double) -> Unit,
+    onTuningSystemSelected: (TuningSystem) -> Unit,
+    onTonicSelected: (NoteName) -> Unit,
     onAddString: () -> Unit,
     onRemoveString: () -> Unit,
     modifier: Modifier = Modifier,
@@ -128,6 +135,13 @@ fun EditPanel(
                 }
             }
             Spacer(Modifier.padding(4.dp))
+            TuningSystemControls(
+                system = profile.tuningSystem,
+                tonic = profile.tonic,
+                onTuningSystemSelected = onTuningSystemSelected,
+                onTonicSelected = onTonicSelected,
+            )
+            Spacer(Modifier.padding(4.dp))
             Text(stringResource(R.string.strings_title), style = MaterialTheme.typography.labelLarge)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Start) {
                 FilledTonalIconButton(onClick = onRemoveString, enabled = profile.canRemoveString) {
@@ -152,6 +166,68 @@ fun EditPanel(
         }
     }
 }
+
+/** Sistema de afinación (botones segmentados) y tónica, que solo se habilita si el sistema la usa. */
+@Composable
+private fun TuningSystemControls(
+    system: TuningSystem,
+    tonic: NoteName,
+    onTuningSystemSelected: (TuningSystem) -> Unit,
+    onTonicSelected: (NoteName) -> Unit,
+) {
+    Text(stringResource(R.string.system_title), style = MaterialTheme.typography.labelLarge)
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        TuningSystem.entries.forEachIndexed { i, option ->
+            SegmentedButton(
+                selected = option == system,
+                onClick = { onTuningSystemSelected(option) },
+                shape = SegmentedButtonDefaults.itemShape(i, TuningSystem.entries.size),
+                label = { Text(tuningSystemShortName(option), maxLines = 1) },
+            )
+        }
+    }
+    Spacer(Modifier.padding(2.dp))
+    var expanded by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box {
+            OutlinedButton(
+                onClick = { expanded = true },
+                enabled = system.usesTonic,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.tonic_label, tonic.symbol))
+                Icon(Icons.Filled.ArrowDropDown, contentDescription = stringResource(R.string.tonic_choose))
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                NoteName.entries.forEach { note ->
+                    DropdownMenuItem(
+                        text = { Text(note.symbol) },
+                        leadingIcon = { if (note == tonic) Icon(Icons.Filled.Check, contentDescription = null) },
+                        onClick = {
+                            expanded = false
+                            onTonicSelected(note)
+                        },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            stringResource(if (system.usesTonic) R.string.tonic_hint else R.string.tonic_hint_equal),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+fun tuningSystemShortName(system: TuningSystem): String = stringResource(
+    when (system) {
+        TuningSystem.EQUAL_TEMPERAMENT -> R.string.system_equal_short
+        TuningSystem.JUST_INTONATION -> R.string.system_just_short
+        TuningSystem.PYTHAGOREAN -> R.string.system_pythagorean_short
+    },
+)
 
 private fun formatReference(hz: Double): String =
     if (hz % 1.0 == 0.0) hz.toInt().toString() else String.format(Locale.getDefault(), "%.1f", hz)

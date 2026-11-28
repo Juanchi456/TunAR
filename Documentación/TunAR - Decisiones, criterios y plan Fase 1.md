@@ -1,13 +1,13 @@
 # TunAR – Decisiones, criterios de calidad y plan de la Fase 1
 
-Última actualización: 2026-11-18
+Última actualización: 2026-11-28
 
 ## 1. Resumen de la devolución del docente y su estado
 
 | Observación | Estado / respuesta |
 |---|---|
 | Validar la detección de frecuencias en dispositivos reales, con distintas notas y ruido | Se define banco de calibración y pruebas en teléfono físico (secciones 3 y 5) |
-| Precisar temperamentos alternativos y ajustes finos | Diferidos a la Fase 2 planificada; se documentan en el alcance (sección 2) |
+| Precisar temperamentos alternativos y ajustes finos | Implementados el 28/11 antes de la persistencia: entonación justa y pitagórica con tónica, y ajuste fino por cuerda (sección 2) |
 | Completar el diseño: flujo principal de afinación y estados de error | Se rediseña en la Fase 1, paso 4 (sección 5) |
 | Definir pruebas medibles (precisión, tiempo de respuesta, persistencia) | Criterios definidos en la sección 3 |
 | Prioridad: afinador básico y calibración | Es el eje de la Fase 1 (sección 5) |
@@ -20,7 +20,15 @@ Nota: la última observación de la devolución parece quedar cortada («Sin una
 
 **Fase 1b:** persistencia local con Room (RF04) y código de perfil para compartir (nuevo RF05: exportar un perfil a un código y crear uno nuevo desde él).
 
-**Fase 2 (planificada, no descartada):** temperamentos alternativos (justo, pitagórico) y ajuste fino de céntimos por nota.
+**Sistemas de afinación y ajuste fino (adelantado de la Fase 2, implementado el 28/11):** se hizo antes de Room para que el esquema y el código de perfil nazcan con los campos definitivos. Forma parte de RF02, sin requisito nuevo.
+- Sistemas: temperamento igual, entonación justa de 5 límite y afinación pitagórica. En rigor, la justa y la pitagórica no son temperamentos; el documento de la preentrega debe corregir ese término.
+- Cada sistema es una tabla de 12 razones medidas desde una **tónica**, que es un dato del perfil (por defecto, la nota de la cuerda más grave). La tónica se afina igual que en temperamento igual a partir de la referencia del La4; cada cuerda se corre los céntimos que separan su razón del semitono temperado.
+- Razones donde hay más de una opción: en la justa, séptima menor 16/9 (dos cuartas superpuestas, como E→A→D en la guitarra; la alternativa es 9/5) y tritono 45/32. La pitagórica es una cadena de quintas de −5 a +6 desde la tónica (tritono 729/512, segunda menor 256/243).
+- Ajuste manual por cuerda de −50 a +50 ¢ con resolución de 0,1 ¢, que se suma al desvío del sistema.
+- Ejemplo para la demo: Open D en entonación justa deja el F#3 13,7 ¢ más grave y las A 2 ¢ más agudas.
+- Limitación: con la tolerancia de afinado de ±5 ¢, los desvíos de ±2 ¢ (quintas y cuartas) no cambian el estado «afinado». Se revisa con las mediciones con instrumento real.
+
+**Fase 2 (planificada):** otros temperamentos de 12 notas (por ejemplo mesotónico o Werckmeister), que serían tablas nuevas.
 
 **Fuera de alcance:** nube, registro o login, audio polifónico, metrónomo, diapasón y diccionario de acordes.
 
@@ -30,8 +38,7 @@ Otras decisiones:
 - La frecuencia de referencia (440, 432 u otra) es un parámetro del dominio, independiente del algoritmo de detección.
 
 ### Previsiones para la Fase 2 sin implementarla
-- El perfil incluye `centsOffset` por cuerda (0 por defecto) y un tipo de sistema de afinación con un único valor (temperamento igual).
-- El cálculo de céntimos recibe referencia y sistema de afinación como parámetros.
+- (Cumplido el 28/11: el perfil ya tiene sistema, tónica y ajuste por cuerda.)
 - Room con versión de esquema desde el inicio. El código de perfil lleva número de versión.
 
 ## 3. Criterios de calidad medibles

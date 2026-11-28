@@ -31,9 +31,7 @@ class AnalyzePitchUseCase(
     fun analyze(frequencyHz: Double, profile: TuningProfile, lockedStringIndex: Int?): TunerReading {
         if (!isInSupportedRange(frequencyHz, profile)) return TunerReading.OutOfRange(frequencyHz)
 
-        val targets = profile.strings.map {
-            TuningMath.frequencyOf(it.pitch, profile.referenceA4Hz, profile.tuningSystem, it.centsOffset)
-        }
+        val targets = profile.strings.indices.map { profile.targetFrequencyHz(it) }
         val index = lockedStringIndex?.takeIf { it in targets.indices }
             ?: targets.indices.minBy { abs(TuningMath.centsBetween(frequencyHz, targets[it])) }
 
@@ -43,25 +41,32 @@ class AnalyzePitchUseCase(
             cents < 0 -> TuningStatus.FLAT
             else -> TuningStatus.SHARP
         }
+        val targetPitch = profile.strings[index].pitch
         return TunerReading.Detected(
             frequencyHz = frequencyHz,
-            detectedPitch = TuningMath.nearestPitch(frequencyHz, profile.referenceA4Hz, profile.tuningSystem),
+            // Con un objetivo corrido (p. ej. +60 ¢) la nota temperada más cercana sería la vecina:
+            // cerca del objetivo se muestra la nota de la cuerda.
+            detectedPitch = if (abs(cents) < HALF_SEMITONE_CENTS) targetPitch
+            else TuningMath.nearestPitch(frequencyHz, profile.referenceA4Hz),
             targetStringIndex = index,
-            targetPitch = profile.strings[index].pitch,
+            targetPitch = targetPitch,
             targetFrequencyHz = targets[index],
+            targetOffsetCents = profile.totalOffsetCents(index),
             centsFromTarget = cents,
             status = status,
         )
     }
 
-    /** Rango soportado: de B0 a E5, con medio semitono de margen hacia afuera. */
+    /**
+     * Rango soportado: de B0 a E5, con medio semitono de margen hacia afuera, ampliado si
+     * algún objetivo del perfil quedó corrido más allá de esos extremos.
+     */
     private fun isInSupportedRange(frequencyHz: Double, profile: TuningProfile): Boolean {
-        val low = TuningMath.applyCents(
-            TuningMath.frequencyOf(Pitch.LOWEST_SUPPORTED, profile.referenceA4Hz), -RANGE_MARGIN_CENTS,
-        )
-        val high = TuningMath.applyCents(
-            TuningMath.frequencyOf(Pitch.HIGHEST_SUPPORTED, profile.referenceA4Hz), RANGE_MARGIN_CENTS,
-        )
+        val targets = profile.strings.indices.map { profile.targetFrequencyHz(it) }
+        val lowest = minOf(TuningMath.frequencyOf(Pitch.LOWEST_SUPPORTED, profile.referenceA4Hz), targets.min())
+        val highest = maxOf(TuningMath.frequencyOf(Pitch.HIGHEST_SUPPORTED, profile.referenceA4Hz), targets.max())
+        val low = TuningMath.applyCents(lowest, -RANGE_MARGIN_CENTS)
+        val high = TuningMath.applyCents(highest, RANGE_MARGIN_CENTS)
         return frequencyHz in low..high
     }
 
@@ -69,5 +74,6 @@ class AnalyzePitchUseCase(
         /** Tolerancia para considerar una cuerda afinada (a ratificar con la calibración). */
         const val IN_TUNE_TOLERANCE_CENTS = 5.0
         private const val RANGE_MARGIN_CENTS = 50.0
+        private const val HALF_SEMITONE_CENTS = 50.0
     }
 }
