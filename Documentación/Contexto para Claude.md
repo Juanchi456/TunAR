@@ -16,13 +16,13 @@ Leer junto con `TPOA_2026.md` (consigna), `Clases y Definiciones de la catedra/0
 
 ## 2. Qué está implementado (rama `fase-1`)
 
-Pasos 1 a 4 del plan de la Fase 1, en un único módulo Android con capas por paquete:
+Pasos 1 a 4 del plan de la Fase 1 y la persistencia de la Fase 1b, en un único módulo Android con capas por paquete:
 
-- **Dominio** (`domain/`): `Pitch`/`NoteName` (MIDI, rango B0–E5), `TuningProfile` inmutable (4 a 8 cuerdas, referencia 400–480 Hz, sistema de afinación, tónica y ajuste manual por cuerda), `TuningSystem` (igual, justa y pitagórica, como tablas de razones), `TuningMath`, presets Estándar/Drop D/Open D, `AnalyzePitchUseCase` (tolerancia de afinado ±5 ¢, a ratificar), `ObservePitchUseCase` (con `frames()` para la calibración), `EditProProfileUseCase`, `PitchSignalFilter` (mediana de 5, confirmación de saltos, histéresis), `CalibrationStats`.
-- **Datos** (`data/`): `MicrophoneDataSource` (AudioRecord PCM 16 bits; fuente UNPROCESSED si el equipo la declara, si no VOICE_RECOGNITION; medición de tasa con AudioTimestamp), `PitchAnalyzer` (ventana deslizante sobre TarsosDSP 2.5 desde su repo Maven oficial), repositorios **en memoria** (Room queda para la Fase 1b).
-- **Presentación** (`presentation/`): Compose + Material 3, barra Básico/Pro, `TunerViewModel` (micrófono abierto solo mientras se observa), todos los estados de la pantalla, edición Pro (nota/octava y ajuste fino por cuerda, 4–8 cuerdas, referencia, sistema y tónica), pantalla de **Calibración** (desde el ícono de matraz del Modo Pro) con informe copiable.
-- DI manual en `di/AppContainer.kt`.
-- Tests: 49 unitarios (dominio, ViewModel, banco sintético `PitchDetectionBenchTest` que genera `app/build/reports/calibration-bench.md`).
+- **Dominio** (`domain/`): `Pitch`/`NoteName` (MIDI, rango B0–E5), `TuningProfile` inmutable (4 a 8 cuerdas, referencia 400–480 Hz, sistema de afinación, tónica y ajuste manual por cuerda), `TuningSystem` (igual, justa y pitagórica, como tablas de razones), `TuningMath`, presets Estándar/Drop D/Open D, `AnalyzePitchUseCase` (tolerancia de afinado ±5 ¢, a ratificar), `ObservePitchUseCase` (con `frames()` para la calibración), `EditProProfileUseCase` (con Mutex), casos de uso de la biblioteca (`SaveProfileUseCase`, `DeleteProfileUseCase`, `ExportProfileUseCase`, `ImportProfileUseCase`), `ProfileName` (reglas del nombre), `ProfileShareCode` (formato del código, versión 1), `PitchSignalFilter` (mediana de 5, confirmación de saltos, histéresis), `CalibrationStats`.
+- **Datos** (`data/`): `MicrophoneDataSource` (AudioRecord PCM 16 bits; fuente UNPROCESSED si el equipo la declara, si no VOICE_RECOGNITION; medición de tasa con AudioTimestamp), `PitchAnalyzer` (ventana deslizante sobre TarsosDSP 2.5 desde su repo Maven oficial), **Room** para perfiles (`data/local/`: `ProfileEntity` 1–N `ProfileStringEntity` con FK en cascada, `ProfileDao`, `TunarDatabase` versión 1 con esquema exportado en `app/schemas/`, mappers) y `RoomTuningProfileRepository`. La configuración de detección sigue en memoria.
+- **Presentación** (`presentation/`): Compose + Material 3, barra Básico/Pro, `TunerViewModel` (micrófono abierto solo mientras se observa), todos los estados de la pantalla, edición Pro (nota/octava y ajuste fino por cuerda, 4–8 cuerdas, referencia, sistema y tónica), pantalla de **Calibración** (desde el ícono de matraz del Modo Pro) con informe copiable, botón **Guardar** y diálogo con nombre en el Modo Pro, y pantalla **Mis perfiles** (cargar, compartir, importar, borrar con deshacer).
+- DI con **Hilt** en `di/AppModule.kt` (los casos de uso se proveen ahí para que el dominio no dependa de Hilt). `TunerViewModel` usa inyección asistida para el modo.
+- Tests: 59 unitarios (dominio, ViewModel, código para compartir, biblioteca de perfiles, banco sintético `PitchDetectionBenchTest` que genera `app/build/reports/calibration-bench.md`) y 4 instrumentados de Room (`app/src/androidTest/`, se corren con `ANDROID_SERIAL=emulator-5554`).
 
 ## 3. Cambios del 28/11 (commiteados en `fase-1`, sin push)
 
@@ -49,18 +49,25 @@ Datos completos en `Pruebas/Mediciones en dispositivo.md` (20 lecturas, Samsung 
 2. **Nivel mínimo de señal** para mostrar una lectura (algo entre −48 dBFS, donde falló B0, y −31,6 dBFS, donde F#1 anduvo bien), para cumplir el criterio de «señal débil» en lugar de un valor erróneo.
 3. **Selector de fuente de audio en la calibración** (VOICE_RECOGNITION / UNPROCESSED / MIC) para comparar el nivel en graves. Marcado como pendiente.
 
-**Sistemas de afinación y ajuste fino: implementados el 28/11, sin commitear** (antes de Room, así el esquema nace con los campos definitivos):
+**Sistemas de afinación y ajuste fino: implementados el 28/11 (commit ad22e21)** (antes de Room, así el esquema nace con los campos definitivos):
 - `TuningSystem` con temperamento igual, entonación justa (5 límite) y pitagórica. Cada sistema es una tabla de 12 razones medidas desde la **tónica** del perfil (por defecto, la nota de la cuerda más grave; no se mueve al agregar o quitar cuerdas). La tónica se afina como en temperamento igual y el resto se corre según su razón.
 - Razones elegidas: justa con séptima menor 16/9 (dos cuartas superpuestas, como E→A→D) y tritono 45/32; pitagórica como cadena de quintas de −5 a +6 (tritono 729/512).
 - Ajuste manual por cuerda (`centsOffset`, de −50 a +50 ¢, redondeado a 0,1 ¢) que se suma al desvío del sistema.
 - Con un objetivo corrido más de medio semitono, la nota grande muestra la de la cuerda y no la vecina temperada; el rango B0–E5 se amplía si algún objetivo queda afuera.
 - Un perfil coincide con un preset solo si coinciden sistema, ajustes y (si el sistema la usa) tónica.
 - Interfaz: en edición, botones segmentados Igual/Justa/Pitagórica y menú de tónica; al tocar una cuerda, el editor suma «Ajuste fino» (±1 y ±0,1 ¢, «Sin ajuste») y muestra el desvío del sistema y el total. Las cuerdas y la línea del objetivo muestran el desvío. Probado en el emulador.
-- Va dentro de RF02 (no agregar requisitos: la consigna pide entre 3 y 4).
+- Forma parte de RF02 (configurar el esquema de afinación).
 - Contenido del perfil y del código para compartir: versión del formato, nombre, cuerdas, referencia, sistema, tónica y céntimos. No viajan: id, fechas, configuración de detección ni corrección de tasa.
 - Limitación a declarar: con la tolerancia de afinado de ±5 ¢, los desvíos chicos (quintas y cuartas: ±2 ¢) no cambian el estado «afinado». Ratificar o bajar la tolerancia del Modo Pro cuando se mida con instrumento real.
 
-**Stack fijado según la cátedra** (ver `CLAUDE.md`): la diferencia con lo implementado es la inyección de dependencias. Hoy es manual (`di/AppContainer.kt`) y la cátedra usa **Hilt**: migrar antes o junto con Room, porque los dos usan KSP. Verificar la compatibilidad de Hilt y KSP con AGP 9.3 y Kotlin 2.2.10 en ese paso. La configuración de detección y la corrección de tasa van a **DataStore**.
+**Room, Hilt y código para compartir: implementados el 28/11.**
+- Versiones: KSP 2.3.14, Hilt 2.60.1, androidx.hilt 1.4.0, Room 2.8.5. Funcionan con el Kotlin integrado de AGP 9.3.3 (sin el plugin kotlin-android). Se fuerza kotlinx-serialization 1.8.1 con un `constraints` porque Navigation trae 1.7.3 y room-testing necesita 1.8.1 (si no, el test de esquema falla con `AbstractMethodError`).
+- Tres tipos de perfil: presets incluidos (en el código, de solo lectura), perfiles guardados (Room) y el **perfil de trabajo** del Modo Pro, que se guarda en Room en cada edición en la fila con id `working` (las consultas de la lista la excluyen). Así RF03 se cumple también al reabrir la app y no se pierde nada si el sistema la cierra.
+- Guardar: nombre normalizado, de 1 a 30 caracteres, único sin distinguir mayúsculas y distinto de los presets incluidos. Si ya existe, el diálogo pide confirmar el reemplazo (se conserva el id). Se propone el nombre del perfil cargado, salvo que sea un preset incluido.
+- Código: `TUNAR1-` + Base64 URL de un formato binario (referencia en décimas de Hz, sistema con código fijo, tónica, cuerdas como MIDI + décimas de céntimo, nombre UTF-8 y control CRC-32 de 16 bits). Unos 60 caracteres para 6 cuerdas. Se encuentra aunque venga dentro de un mensaje. Errores: no es un código, versión más nueva, mal copiado, contenido inválido. Importar siempre crea un perfil nuevo; si el nombre existe se agrega « (2)».
+- La referencia se redondea a 0,1 Hz al editarla (así el código la conserva igual).
+- Mediciones del test instrumentado en el emulador: guardado máx. 43,6 ms y lectura de 20 perfiles 19,5 ms (objetivo < 100 ms). Falta repetirlo en el teléfono.
+- Probado en el emulador: guardar, reemplazar, persistencia tras `force-stop`, compartir (menú de Android), importar con un carácter mal (error) y bien, borrar con deshacer, estado vacío y cargar desde la lista.
 
 **Mediciones** (lista detallada en `Pruebas/Mediciones en dispositivo.md`):
 4. Tonos puros con generador: completos (B0 no medible). Postergadas por el usuario: instrumento real (guitarra, bajo de 5, 8 cuerdas), ruido moderado y alto, latencia real (30 tonos grabando la pantalla; con bluetooth medir desde el sonido, no desde el clic), referencia 432 Hz.
@@ -73,14 +80,16 @@ Datos completos en `Pruebas/Mediciones en dispositivo.md` (20 lecturas, Samsung 
 9. PR de `fase-1` hacia `main`.
 
 **Fase 1b (la consigna exige persistencia en la entrega final):**
-10. Room para perfiles (RF04) con versión de esquema, y código de perfil para compartir (RF05) con número de versión.
-11. Persistir también la configuración de detección y la corrección de tasa (hoy se pierden al cerrar la app).
+10. ~~Room para perfiles (RF04) y código para compartir (RF05)~~: hecho el 28/11.
+11. Persistir la configuración de detección y la corrección de tasa con **DataStore** (hoy se pierden al cerrar la app).
+12. Documento de la preentrega: agregar RF05 (compartir e importar perfiles con un código) como requisito propio y corregir la contradicción de «compartir perfiles a través de la red» en fuera de alcance y en Offline First (el código se comparte como texto por otras apps, sin servidor). Decisión del usuario (28/11): está bien tener más de 4 requisitos aunque la consigna pida entre 3 y 4.
 
 **Detalles menores:** textos de la pantalla de calibración escritos en el código; el «–» del estado sin señal se ve como un bloque; `applicationId` sigue siendo `com.example.tunar`; no hay tests instrumentados de UI; si el análisis tarda más que un hop el audio se acumula (hoy solo se avisa en la calibración).
 
 ## 6. Entorno
 
 - Repo: https://github.com/Juanchi456/TunAR — ramas `main` (proyecto base) y `fase-1` (desarrollo).
-- Build: AGP 9.3.3, Kotlin 2.2.10, Compose BOM 2026.02.01 (Material 3 1.4.0), minSdk 24, JDK de Android Studio.
+- Build: AGP 9.3.3, Kotlin 2.2.10, Compose BOM 2026.02.01 (Material 3 1.4.0), KSP 2.3.14, Hilt 2.60.1, Room 2.8.5, minSdk 24, JDK de Android Studio.
+- Tests instrumentados: `ANDROID_SERIAL=emulator-5554 ./gradlew connectedDebugAndroidTest` (la variable evita que corran en el teléfono).
 - Emulador: AVD `Pixel_7`. El teléfono del usuario (`R5CY845Q86T`) suele estar conectado por USB: usar siempre `adb -s emulator-5554` para no instalar ni tocar nada en el teléfono por error. El 28/11 un `adb install` sin `-s` instaló la app en el teléfono.
 - Log de la app: etiqueta `TunAR-Audio` (fuente de audio elegida).

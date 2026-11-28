@@ -20,16 +20,31 @@ interface AudioRepository {
 }
 
 /**
- * Perfiles de afinación.
+ * Perfiles de afinación (RF04).
  *
- * Fase 1: presets fijos y perfil del Modo Pro en memoria.
- * Fase 1b: la implementación pasa a Room sin cambiar este contrato.
+ * Hay tres tipos: los presets incluidos (fijos, de solo lectura), los perfiles que guarda
+ * el usuario y el **perfil de trabajo** del Modo Pro, que es el que usa el afinador y se
+ * edita en el momento. Los dos últimos se conservan al cerrar la app.
  */
 interface TuningProfileRepository {
-    val presets: StateFlow<List<TuningProfile>>
+    /** Presets incluidos en la app. */
+    val builtInPresets: List<TuningProfile>
 
-    /** Último perfil usado en el Modo Pro (RF03: se restaura al volver al Modo Pro). */
-    val activeProProfile: StateFlow<TuningProfile>
+    /** Perfiles guardados por el usuario, ordenados por nombre. */
+    fun observeSavedProfiles(): Flow<List<TuningProfile>>
+
+    /** Perfil guardado con ese nombre, sin distinguir mayúsculas. */
+    suspend fun findSavedByName(name: String): TuningProfile?
+
+    /** Crea o reemplaza (según el id) un perfil guardado. */
+    suspend fun saveProfile(profile: TuningProfile)
+
+    suspend fun deleteProfile(id: String)
+
+    /** Perfil de trabajo del Modo Pro (RF03: se restaura al volver al Modo Pro y al reabrir la app). */
+    fun observeActiveProProfile(): Flow<TuningProfile>
+
+    suspend fun getActiveProProfile(): TuningProfile
 
     suspend fun setActiveProProfile(profile: TuningProfile)
 }

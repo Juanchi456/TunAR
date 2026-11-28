@@ -18,6 +18,8 @@ import com.example.tunar.domain.music.TuningMath
 import com.example.tunar.domain.repository.AudioRepository
 import com.example.tunar.domain.repository.DetectionConfigRepository
 import com.example.tunar.domain.usecase.ObservePitchUseCase
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -59,7 +61,8 @@ data class CalibrationUiState(
  * tiempos de proceso y la tasa de muestreo real. La configuración elegida queda vigente
  * para el afinador a través de [DetectionConfigRepository].
  */
-class CalibrationViewModel(
+@HiltViewModel
+class CalibrationViewModel @Inject constructor(
     private val observePitch: ObservePitchUseCase,
     private val audioRepository: AudioRepository,
     private val configRepository: DetectionConfigRepository,

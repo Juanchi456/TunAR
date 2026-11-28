@@ -92,7 +92,9 @@ data class TuningProfile(
         return copy(strings = strings.drop(1))
     }
 
-    fun withReference(referenceHz: Double): TuningProfile = copy(referenceA4Hz = referenceHz)
+    /** Cambia la referencia, redondeada a 0,1 Hz (la resolución que guarda el código para compartir). */
+    fun withReference(referenceHz: Double): TuningProfile =
+        copy(referenceA4Hz = (referenceHz * 10).roundToLong() / 10.0)
 
     fun withTuningSystem(system: TuningSystem): TuningProfile = copy(tuningSystem = system)
 

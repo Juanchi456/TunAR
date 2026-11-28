@@ -1,0 +1,294 @@
+package com.example.tunar.presentation.profiles
+
+import android.content.Intent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.tunar.R
+import com.example.tunar.domain.model.TuningProfile
+import com.example.tunar.presentation.tuner.components.profileSummary
+
+/** Pantalla «Mis perfiles» conectada a su ViewModel. */
+@Composable
+fun ProfilesRoute(
+    viewModel: ProfilesViewModel,
+    onBack: () -> Unit,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val shareTitle = stringResource(R.string.share_chooser_title)
+    val shareTemplate = stringResource(R.string.share_text)
+    ProfilesScreen(
+        state = state,
+        onBack = onBack,
+        onLoad = { profile ->
+            viewModel.onLoad(profile)
+            onBack()
+        },
+        onShare = { profile ->
+            val text = String.format(shareTemplate, profile.name, viewModel.shareCode(profile))
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+            context.startActivity(Intent.createChooser(send, shareTitle))
+        },
+        onDeleteRequested = viewModel::onDeleteRequested,
+        onDeleteConfirmed = viewModel::onDeleteConfirmed,
+        onDeleteDismissed = viewModel::onDeleteDismissed,
+        onImportClicked = viewModel::onImportClicked,
+        onImportTextChanged = viewModel::onImportTextChanged,
+        onImportConfirmed = viewModel::onImportConfirmed,
+        onImportDismissed = viewModel::onImportDismissed,
+        onUndoDelete = viewModel::onUndoDelete,
+        onMessageShown = viewModel::onMessageShown,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ProfilesScreen(
+    state: ProfilesUiState,
+    onBack: () -> Unit = {},
+    onLoad: (TuningProfile) -> Unit = {},
+    onShare: (TuningProfile) -> Unit = {},
+    onDeleteRequested: (TuningProfile) -> Unit = {},
+    onDeleteConfirmed: () -> Unit = {},
+    onDeleteDismissed: () -> Unit = {},
+    onImportClicked: () -> Unit = {},
+    onImportTextChanged: (String) -> Unit = {},
+    onImportConfirmed: () -> Unit = {},
+    onImportDismissed: () -> Unit = {},
+    onUndoDelete: (TuningProfile) -> Unit = {},
+    onMessageShown: () -> Unit = {},
+) {
+    val snackbar = remember { SnackbarHostState() }
+    val message = state.message
+    val messageText = when (message) {
+        is ProfilesMessage.Deleted -> stringResource(R.string.profiles_deleted, message.profile.name)
+        is ProfilesMessage.Imported -> stringResource(R.string.profiles_imported, message.profile.name)
+        null -> null
+    }
+    val actionLabel = when (message) {
+        is ProfilesMessage.Deleted -> stringResource(R.string.undo)
+        is ProfilesMessage.Imported -> stringResource(R.string.profiles_use)
+        null -> null
+    }
+    LaunchedEffect(message) {
+        if (message != null && messageText != null) {
+            val result = snackbar.showSnackbar(messageText, actionLabel = actionLabel, withDismissAction = true)
+            if (result == SnackbarResult.ActionPerformed) {
+                when (message) {
+                    is ProfilesMessage.Deleted -> onUndoDelete(message.profile)
+                    is ProfilesMessage.Imported -> onLoad(message.profile)
+                }
+            }
+            onMessageShown()
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.profiles_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onImportClicked) {
+                        Icon(Icons.Filled.Download, stringResource(R.string.profiles_import))
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Box(
+            Modifier
+                .padding(padding)
+                .fillMaxSize(),
+        ) {
+            when (val list = state.list) {
+                ProfileList.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                is ProfileList.Loaded ->
+                    if (list.profiles.isEmpty()) EmptyProfiles(onImportClicked, Modifier.align(Alignment.Center))
+                    else ProfileItems(list.profiles, onLoad, onShare, onDeleteRequested)
+            }
+        }
+    }
+
+    state.deleteCandidate?.let { profile ->
+        AlertDialog(
+            onDismissRequest = onDeleteDismissed,
+            title = { Text(stringResource(R.string.profiles_delete_title, profile.name)) },
+            text = { Text(stringResource(R.string.profiles_delete_body)) },
+            confirmButton = { TextButton(onClick = onDeleteConfirmed) { Text(stringResource(R.string.delete)) } },
+            dismissButton = { TextButton(onClick = onDeleteDismissed) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
+    state.importDialog?.let { dialog ->
+        ImportDialog(dialog, onImportTextChanged, onImportConfirmed, onImportDismissed)
+    }
+}
+
+@Composable
+private fun ProfileItems(
+    profiles: List<TuningProfile>,
+    onLoad: (TuningProfile) -> Unit,
+    onShare: (TuningProfile) -> Unit,
+    onDelete: (TuningProfile) -> Unit,
+) {
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Text(
+                stringResource(R.string.profiles_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+        items(profiles, key = { it.id }) { profile ->
+            ListItem(
+                headlineContent = { Text(profile.name, style = MaterialTheme.typography.titleMedium) },
+                supportingContent = { Text(profileSummary(profile)) },
+                trailingContent = {
+                    Row {
+                        IconButton(onClick = { onShare(profile) }) {
+                            Icon(Icons.Filled.Share, stringResource(R.string.profiles_share, profile.name))
+                        }
+                        IconButton(onClick = { onDelete(profile) }) {
+                            Icon(Icons.Filled.Delete, stringResource(R.string.profiles_delete, profile.name))
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .clickable(onClickLabel = stringResource(R.string.profiles_load)) { onLoad(profile) }
+                    .heightIn(min = 64.dp),
+            )
+            HorizontalDivider()
+        }
+    }
+}
+
+@Composable
+private fun EmptyProfiles(onImportClicked: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            Icons.Filled.LibraryMusic,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(56.dp),
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(
+            stringResource(R.string.profiles_empty_title),
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            stringResource(R.string.profiles_empty_body),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = onImportClicked, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.profiles_import))
+        }
+    }
+}
+
+@Composable
+private fun ImportDialog(
+    state: ImportDialogState,
+    onTextChanged: (String) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.profiles_import_title)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.profiles_import_body), style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = state.text,
+                    onValueChange = onTextChanged,
+                    label = { Text(stringResource(R.string.profiles_import_label)) },
+                    isError = state.error != null,
+                    supportingText = state.error?.let { error -> { Text(importErrorText(error)) } },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, enabled = state.text.isNotBlank()) {
+                Text(stringResource(R.string.profiles_import_confirm))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun importErrorText(error: ImportError): String = stringResource(
+    when (error) {
+        ImportError.NOT_A_CODE -> R.string.import_error_not_a_code
+        ImportError.NEWER_VERSION -> R.string.import_error_newer
+        ImportError.CORRUPTED -> R.string.import_error_corrupted
+        ImportError.INVALID_CONTENT -> R.string.import_error_invalid
+    },
+)

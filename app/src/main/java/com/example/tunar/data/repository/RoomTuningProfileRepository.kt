@@ -1,0 +1,59 @@
+package com.example.tunar.data.repository
+
+import com.example.tunar.data.local.ProfileDao
+import com.example.tunar.data.local.ProfileWithStrings
+import com.example.tunar.data.local.ProfileEntity.Companion.WORKING_PROFILE_ID
+import com.example.tunar.data.local.toDomain
+import com.example.tunar.data.local.toEntity
+import com.example.tunar.data.local.toStringEntities
+import com.example.tunar.domain.model.BuiltInPresets
+import com.example.tunar.domain.model.TuningProfile
+import com.example.tunar.domain.repository.TuningProfileRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+
+/**
+ * Perfiles persistidos con Room (RF04). Los presets incluidos viven en el código; los perfiles
+ * del usuario y el perfil de trabajo del Modo Pro, en la base.
+ *
+ * El perfil de trabajo se guarda en la fila [WORKING_PROFILE_ID] con el nombre del perfil del que
+ * se cargó (sirve para proponerlo al guardar). Si todavía no hay ninguno (primer uso) se usa la
+ * afinación estándar.
+ */
+class RoomTuningProfileRepository(
+    private val dao: ProfileDao,
+    private val clock: () -> Long = System::currentTimeMillis,
+) : TuningProfileRepository {
+
+    override val builtInPresets: List<TuningProfile> = BuiltInPresets.ALL
+
+    override fun observeSavedProfiles(): Flow<List<TuningProfile>> =
+        dao.observeSaved().map { rows -> rows.map { it.toDomain() } }.distinctUntilChanged()
+
+    override suspend fun findSavedByName(name: String): TuningProfile? = dao.findSavedByName(name)?.toDomain()
+
+    override suspend fun saveProfile(profile: TuningProfile) {
+        require(profile.id != WORKING_PROFILE_ID && profile.id.isNotBlank()) { "Id de perfil inválido" }
+        dao.save(profile.toEntity(), profile.toStringEntities(), clock())
+    }
+
+    override suspend fun deleteProfile(id: String) {
+        if (id != WORKING_PROFILE_ID) dao.delete(id)
+    }
+
+    override fun observeActiveProProfile(): Flow<TuningProfile> =
+        dao.observeById(WORKING_PROFILE_ID).map { it.toWorkingProfile() }.distinctUntilChanged()
+
+    override suspend fun getActiveProProfile(): TuningProfile = dao.getById(WORKING_PROFILE_ID).toWorkingProfile()
+
+    override suspend fun setActiveProProfile(profile: TuningProfile) =
+        dao.save(
+            profile.toEntity(id = WORKING_PROFILE_ID),
+            profile.toStringEntities(id = WORKING_PROFILE_ID),
+            clock(),
+        )
+
+    private fun ProfileWithStrings?.toWorkingProfile(): TuningProfile =
+        this?.toDomain() ?: BuiltInPresets.STANDARD
+}

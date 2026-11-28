@@ -18,7 +18,13 @@ Nota: la última observación de la devolución parece quedar cortada («Sin una
 
 **Fase 1 (esta entrega):** afinador funcional y calibrado, interfaz completa (Modo Básico y Modo Pro) y presets fijos o en memoria (Standard, Drop D, Open D). Se prueba la UI en el emulador y el afinador en un teléfono físico.
 
-**Fase 1b:** persistencia local con Room (RF04) y código de perfil para compartir (nuevo RF05: exportar un perfil a un código y crear uno nuevo desde él).
+**Fase 1b:** persistencia local con Room (RF04) y código de perfil para compartir (exportar un perfil a un código y crear uno nuevo desde él). Implementado el 28/11:
+- El código para compartir es un requisito propio, **RF05 — Compartir e importar perfiles**: el usuario genera un código de texto de un perfil guardado y lo envía por cualquier app; quien lo recibe lo pega en TunAR y obtiene un perfil nuevo. Criterio de aceptación: importar el código devuelve un perfil idéntico al exportado (nombre, cuerdas, ajustes, referencia, sistema y tónica), sin conexión; un código incompleto o mal copiado se rechaza con un mensaje y no crea nada. La consigna pide entre 3 y 4 requisitos; se decidió igual tener cinco porque el RF05 completa el valor comunitario de la propuesta.
+- Room guarda los perfiles del usuario y el perfil de trabajo del Modo Pro (se guarda en cada edición, así RF03 se cumple también al reabrir la app). Los presets incluidos quedan en el código, de solo lectura.
+- Modelo: `profiles` 1–N `profile_strings` con clave foránea y borrado en cascada; guardado en una transacción; esquema versión 1 exportado para probar migraciones futuras.
+- Los nombres de los perfiles guardados son únicos (sin distinguir mayúsculas) y no pueden repetir el de un preset incluido; guardar con un nombre existente pide confirmar el reemplazo.
+- Código para compartir: texto `TUNAR1-…` (versión en el prefijo) con control de errores; se comparte con el menú de Android y se importa pegándolo. No usa la red: es coherente con Offline First. Importar crea siempre un perfil nuevo.
+- Inyección de dependencias con Hilt (stack de la cátedra); los casos de uso se proveen desde el módulo para que el dominio siga siendo Kotlin puro.
 
 **Sistemas de afinación y ajuste fino (adelantado de la Fase 2, implementado el 28/11):** se hizo antes de Room para que el esquema y el código de perfil nazcan con los campos definitivos. Forma parte de RF02, sin requisito nuevo.
 - Sistemas: temperamento igual, entonación justa de 5 límite y afinación pitagórica. En rigor, la justa y la pitagórica no son temperamentos; el documento de la preentrega debe corregir ese término.
@@ -50,8 +56,8 @@ Los umbrales son propuestas, a ratificar tras la primera ronda de mediciones.
 | Rango | Obligatorio B0 (30,87 Hz) a E4 (329,63 Hz); deseable hasta E5. Se verifica con cuerdas al aire de guitarra estándar, bajo de 5 cuerdas y guitarra de 8 cuerdas (F#1) |
 | Condiciones | Silencio (< 35 dB), ruido moderado (~55 dB) y ruido alto (~70 dB, informativo: la app debe mostrar «señal débil» y no un valor erróneo). Mínimo 1 teléfono físico, idealmente 2 de gamas distintas. El emulador no se usa para medir audio |
 | Latencia | ≤ 300 ms extremo a extremo en el percentil 95, con al menos 30 mediciones por dispositivo. Registro de tiempos en la app, verificado con grabación de pantalla de un tono corto |
-| Persistencia (Fase 1b) | Perfiles idénticos tras cierre forzado, reinicio y modo avión. Prueba con 20 perfiles. Guardado o lectura en menos de 100 ms |
-| Código de perfil (Fase 1b) | Exportar e importar devuelve un perfil idéntico |
+| Persistencia (Fase 1b) | Perfiles idénticos tras cierre forzado, reinicio y modo avión. Prueba con 20 perfiles. Guardado o lectura en menos de 100 ms. Emulador (28/11): 20 perfiles idénticos al reabrir la base, guardado máx. 43,6 ms, lectura 19,5 ms |
+| Código de perfil (Fase 1b) | Exportar e importar devuelve un perfil idéntico. Cubierto por `ProfileShareCodeTest` (presets, 4 a 8 cuerdas, los tres sistemas, ajustes extremos, referencia 400–480 Hz) |
 
 ## 4. Consideraciones técnicas de la detección
 - TarsosDSP ofrece YIN, FastYin y MPM. Se comparan los tres en el banco de calibración antes de elegir.

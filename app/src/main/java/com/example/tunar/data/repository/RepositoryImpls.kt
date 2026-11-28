@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 
 class AudioRepositoryImpl(private val microphone: MicrophoneDataSource) : AudioRepository {
 
@@ -24,15 +26,30 @@ class AudioRepositoryImpl(private val microphone: MicrophoneDataSource) : AudioR
 }
 
 /**
- * Fase 1: presets fijos y perfil Pro en memoria (se pierde al cerrar la app).
- * Fase 1b: se reemplaza por una implementación con Room sin tocar dominio ni presentación.
+ * Perfiles en memoria: se pierden al cerrar la app. Se usa en las pruebas del ViewModel
+ * (repositorio *fake*); la app usa [RoomTuningProfileRepository].
  */
 class InMemoryTuningProfileRepository : TuningProfileRepository {
 
-    override val presets: StateFlow<List<TuningProfile>> = MutableStateFlow(BuiltInPresets.ALL)
+    override val builtInPresets: List<TuningProfile> = BuiltInPresets.ALL
 
+    private val saved = MutableStateFlow<List<TuningProfile>>(emptyList())
     private val activePro = MutableStateFlow(BuiltInPresets.STANDARD)
-    override val activeProProfile: StateFlow<TuningProfile> = activePro.asStateFlow()
+
+    override fun observeSavedProfiles(): Flow<List<TuningProfile>> =
+        saved.map { list -> list.sortedBy { it.name.lowercase() } }
+
+    override suspend fun findSavedByName(name: String): TuningProfile? =
+        saved.value.firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+    override suspend fun saveProfile(profile: TuningProfile) =
+        saved.update { list -> list.filterNot { it.id == profile.id } + profile }
+
+    override suspend fun deleteProfile(id: String) = saved.update { list -> list.filterNot { it.id == id } }
+
+    override fun observeActiveProProfile(): Flow<TuningProfile> = activePro.asStateFlow()
+
+    override suspend fun getActiveProProfile(): TuningProfile = activePro.value
 
     override suspend fun setActiveProProfile(profile: TuningProfile) {
         activePro.value = profile

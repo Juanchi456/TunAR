@@ -5,15 +5,24 @@ import com.example.tunar.domain.model.Pitch
 import com.example.tunar.domain.model.TuningProfile
 import com.example.tunar.domain.model.TuningSystem
 import com.example.tunar.domain.repository.TuningProfileRepository
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
- * Edición del perfil del Modo Pro (RF02). Cada operación valida las reglas del
- * [TuningProfile] (4 a 8 cuerdas, rango de notas, de referencia y de ajuste manual) y, si son válidas,
- * reemplaza el perfil activo, con lo que el afinador usa la nueva configuración al instante.
+ * Edición del perfil de trabajo del Modo Pro (RF02). Cada operación valida las reglas del
+ * [TuningProfile] (4 a 8 cuerdas, rango de notas, de referencia y de ajuste manual) y, si son
+ * válidas, reemplaza el perfil de trabajo, con lo que el afinador usa la nueva configuración
+ * al instante. El cambio queda guardado aunque el usuario no lo guarde con nombre.
+ *
+ * Las ediciones se aplican de a una ([Mutex]): leer, modificar y escribir el perfil en la
+ * base no puede intercalarse si el usuario toca dos botones seguidos.
  */
 class EditProProfileUseCase(private val repository: TuningProfileRepository) {
 
-    suspend fun selectPreset(preset: TuningProfile) = repository.setActiveProProfile(preset)
+    private val mutex = Mutex()
+
+    /** Carga un preset o un perfil guardado como perfil de trabajo. */
+    suspend fun load(profile: TuningProfile) = mutex.withLock { repository.setActiveProProfile(profile) }
 
     /** Cambia la nota y el ajuste manual de una cuerda en una sola edición. */
     suspend fun changeString(index: Int, pitch: Pitch, centsOffset: Double): Result<TuningProfile> =
@@ -32,13 +41,8 @@ class EditProProfileUseCase(private val repository: TuningProfileRepository) {
         edit { it.withReference(referenceHz) }
 
     private suspend fun edit(change: (TuningProfile) -> TuningProfile): Result<TuningProfile> =
-        runCatching {
-            change(repository.activeProProfile.value)
-                .copy(id = CUSTOM_PROFILE_ID, name = CUSTOM_PROFILE_NAME)
-        }.onSuccess { repository.setActiveProProfile(it) }
-
-    companion object {
-        const val CUSTOM_PROFILE_ID = "custom"
-        const val CUSTOM_PROFILE_NAME = "Personalizado"
-    }
+        mutex.withLock {
+            runCatching { change(repository.getActiveProProfile()) }
+                .onSuccess { repository.setActiveProProfile(it) }
+        }
 }

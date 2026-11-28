@@ -17,18 +17,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.tunar.R
-import com.example.tunar.di.AppContainer
 import com.example.tunar.presentation.calibration.CalibrationRoute
 import com.example.tunar.presentation.calibration.CalibrationViewModel
+import com.example.tunar.presentation.profiles.ProfilesRoute
+import com.example.tunar.presentation.profiles.ProfilesViewModel
 import com.example.tunar.presentation.tuner.TunerMode
 import com.example.tunar.presentation.tuner.TunerRoute
 import com.example.tunar.presentation.tuner.TunerViewModel
@@ -37,6 +36,7 @@ object Routes {
     const val BASIC = "basic"
     const val PRO = "pro"
     const val CALIBRATION = "calibration"
+    const val PROFILES = "profiles"
 }
 
 private enum class TopLevel(val route: String, @StringRes val label: Int, val icon: ImageVector) {
@@ -46,7 +46,7 @@ private enum class TopLevel(val route: String, @StringRes val label: Int, val ic
 
 /** Raíz de la UI: barra inferior Básico/Pro (RF03) y grafo de navegación. */
 @Composable
-fun TunARApp(container: AppContainer) {
+fun TunARApp() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -83,45 +83,29 @@ fun TunARApp(container: AppContainer) {
         ) {
             composable(Routes.BASIC) {
                 TunerRoute(
-                    viewModel = viewModel(factory = tunerFactory(container, TunerMode.BASIC)),
+                    viewModel = hiltViewModel<TunerViewModel, TunerViewModel.Factory> { it.create(TunerMode.BASIC) },
                     onOpenCalibration = { navController.navigate(Routes.CALIBRATION) },
                 )
             }
             composable(Routes.PRO) {
                 TunerRoute(
-                    viewModel = viewModel(factory = tunerFactory(container, TunerMode.PRO)),
+                    viewModel = hiltViewModel<TunerViewModel, TunerViewModel.Factory> { it.create(TunerMode.PRO) },
                     onOpenCalibration = { navController.navigate(Routes.CALIBRATION) },
+                    onOpenProfiles = { navController.navigate(Routes.PROFILES) },
+                )
+            }
+            composable(Routes.PROFILES) {
+                ProfilesRoute(
+                    viewModel = hiltViewModel<ProfilesViewModel>(),
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable(Routes.CALIBRATION) {
                 CalibrationRoute(
-                    viewModel = viewModel(
-                        factory = viewModelFactory {
-                            initializer {
-                                CalibrationViewModel(
-                                    observePitch = container.observePitch(),
-                                    audioRepository = container.audioRepository,
-                                    configRepository = container.detectionConfigRepository,
-                                )
-                            }
-                        },
-                    ),
+                    viewModel = hiltViewModel<CalibrationViewModel>(),
                     onBack = { navController.popBackStack() },
                 )
             }
         }
-    }
-}
-
-private fun tunerFactory(container: AppContainer, mode: TunerMode) = viewModelFactory {
-    initializer {
-        TunerViewModel(
-            mode = mode,
-            observePitch = container.observePitch(),
-            analyzePitch = container.analyzePitch,
-            editProProfile = container.editProProfile,
-            profileRepository = container.tuningProfileRepository,
-            detectionConfigRepository = container.detectionConfigRepository,
-        )
     }
 }

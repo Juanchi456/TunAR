@@ -6,6 +6,7 @@ import com.example.tunar.domain.model.AudioCaptureException
 import com.example.tunar.domain.model.BuiltInPresets
 import com.example.tunar.domain.model.NoteName
 import com.example.tunar.domain.model.Pitch
+import com.example.tunar.domain.model.ProfileName
 import com.example.tunar.domain.model.PitchEstimate
 import com.example.tunar.domain.model.TunerReading
 import com.example.tunar.domain.model.TuningProfile
@@ -15,6 +16,11 @@ import com.example.tunar.domain.repository.TuningProfileRepository
 import com.example.tunar.domain.usecase.AnalyzePitchUseCase
 import com.example.tunar.domain.usecase.EditProProfileUseCase
 import com.example.tunar.domain.usecase.ObservePitchUseCase
+import com.example.tunar.domain.usecase.SaveProfileUseCase
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
 import com.example.tunar.presentation.common.MicPermission
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -39,14 +45,22 @@ import kotlinx.coroutines.launch
  * el estado (`WhileSubscribed`): al salir de la pantalla o pasar a segundo plano se libera.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class TunerViewModel(
-    private val mode: TunerMode,
+@HiltViewModel(assistedFactory = TunerViewModel.Factory::class)
+class TunerViewModel @AssistedInject constructor(
+    @Assisted private val mode: TunerMode,
     private val observePitch: ObservePitchUseCase,
     private val analyzePitch: AnalyzePitchUseCase,
     private val editProProfile: EditProProfileUseCase,
-    profileRepository: TuningProfileRepository,
+    private val saveProfile: SaveProfileUseCase,
+    private val profileRepository: TuningProfileRepository,
     detectionConfigRepository: DetectionConfigRepository,
 ) : ViewModel() {
+
+    /** El modo (Básico o Pro) lo decide la ruta de navegación al crear el ViewModel. */
+    @AssistedFactory
+    interface Factory {
+        fun create(mode: TunerMode): TunerViewModel
+    }
 
     /** Lo que llega del micrófono, antes de compararlo con el perfil. */
     private sealed interface AudioState {
@@ -62,16 +76,22 @@ class TunerViewModel(
         val editing: Boolean = false,
         val picker: Int? = null,
         val message: TunerMessage? = null,
+        val saveDialog: SaveDialogState? = null,
     )
 
     private val permission = MutableStateFlow(MicPermission.UNKNOWN)
     private val retry = MutableStateFlow(0)
     private val local = MutableStateFlow(LocalState())
 
-    /** RF03: el Modo Básico usa siempre la afinación estándar; el Pro, el último perfil editado. */
-    private val profile: StateFlow<TuningProfile> = when (mode) {
-        TunerMode.BASIC -> MutableStateFlow(BuiltInPresets.STANDARD)
-        TunerMode.PRO -> profileRepository.activeProProfile
+    /** RF03: el Modo Básico usa siempre la afinación estándar; el Pro, el perfil de trabajo guardado. */
+    private val profile: Flow<TuningProfile> = when (mode) {
+        TunerMode.BASIC -> flowOf(BuiltInPresets.STANDARD)
+        TunerMode.PRO -> profileRepository.observeActiveProProfile()
+    }
+
+    private val savedProfiles: Flow<List<TuningProfile>> = when (mode) {
+        TunerMode.BASIC -> flowOf(emptyList())
+        TunerMode.PRO -> profileRepository.observeSavedProfiles()
     }
 
     private val audio: Flow<AudioState> =
@@ -88,18 +108,23 @@ class TunerViewModel(
             }
 
     val uiState: StateFlow<TunerUiState> =
-        combine(audio, profile, profileRepository.presets, local) { audio, profile, presets, local ->
+        combine(audio, profile, savedProfiles, local) { audio, profile, saved, local ->
             val locked = local.locked?.takeIf { it in profile.strings.indices }
+            val presets = profileRepository.builtInPresets
             TunerUiState(
                 mode = mode,
                 profile = profile,
                 presets = presets,
-                matchingPreset = presets.firstOrNull { it.hasSameTuningAs(profile) },
+                savedProfiles = saved,
+                // Si varios coinciden, se prefiere el que tiene el nombre del perfil cargado.
+                matchingPreset = (saved + presets).sortedByDescending { it.name == profile.name }
+                    .firstOrNull { it.hasSameTuningAs(profile) },
                 display = toDisplay(audio, profile, locked),
                 lockedStringIndex = locked,
                 isEditing = local.editing && mode == TunerMode.PRO,
                 pickerStringIndex = local.picker,
                 message = local.message,
+                saveDialog = local.saveDialog,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -159,7 +184,7 @@ class TunerViewModel(
     fun onStringEdited(pitch: Pitch, centsOffset: Double) {
         val index = local.value.picker ?: return
         local.update { it.copy(picker = null) }
-        launchEdit(TunerMessage.INVALID_STRING) { editProProfile.changeString(index, pitch, centsOffset) }
+        launchEdit(TunerMessage.InvalidString) { editProProfile.changeString(index, pitch, centsOffset) }
     }
 
     // --- Modo Pro --------------------------------------------------------------------------
@@ -172,29 +197,70 @@ class TunerViewModel(
     fun onPresetSelected(preset: TuningProfile) {
         if (mode != TunerMode.PRO) return
         local.update { it.copy(locked = null) }
-        viewModelScope.launch { editProProfile.selectPreset(preset) }
+        viewModelScope.launch { editProProfile.load(preset) }
     }
 
     fun onAddString() {
         local.update { it.copy(locked = null) }
-        launchEdit(TunerMessage.MAX_STRINGS) { editProProfile.addString() }
+        launchEdit(TunerMessage.MaxStrings) { editProProfile.addString() }
     }
 
     fun onRemoveString() {
         local.update { it.copy(locked = null) }
-        launchEdit(TunerMessage.MIN_STRINGS) { editProProfile.removeString() }
+        launchEdit(TunerMessage.MinStrings) { editProProfile.removeString() }
     }
 
     fun onReferenceChanged(referenceHz: Double) =
-        launchEdit(TunerMessage.INVALID_REFERENCE) { editProProfile.setReference(referenceHz) }
+        launchEdit(TunerMessage.InvalidReference) { editProProfile.setReference(referenceHz) }
 
     fun onTuningSystemSelected(system: TuningSystem) =
-        launchEdit(TunerMessage.INVALID_STRING) { editProProfile.setTuningSystem(system) }
+        launchEdit(TunerMessage.InvalidString) { editProProfile.setTuningSystem(system) }
 
     fun onTonicSelected(tonic: NoteName) =
-        launchEdit(TunerMessage.INVALID_STRING) { editProProfile.setTonic(tonic) }
+        launchEdit(TunerMessage.InvalidString) { editProProfile.setTonic(tonic) }
 
-    fun onMessageShown() =local.update { it.copy(message = null) }
+    fun onMessageShown() = local.update { it.copy(message = null) }
+
+    // --- Guardar el perfil (RF04) ----------------------------------------------------------
+
+    /** Abre el diálogo con el nombre del perfil cargado, salvo que sea un preset incluido. */
+    fun onSaveClicked() {
+        if (mode != TunerMode.PRO) return
+        val current = uiState.value.profile.name
+        val suggested = current.takeUnless { name -> profileRepository.builtInPresets.any { it.name == name } }.orEmpty()
+        local.update { it.copy(saveDialog = SaveDialogState(name = suggested)) }
+    }
+
+    fun onSaveNameChanged(name: String) =
+        local.update { s -> s.copy(saveDialog = s.saveDialog?.copy(name = name, error = null, replacing = null)) }
+
+    fun onSaveDismissed() = local.update { it.copy(saveDialog = null) }
+
+    /** Valida y guarda; si el nombre ya existe, el diálogo pide confirmar el reemplazo. */
+    fun onSaveConfirmed() {
+        val dialog = local.value.saveDialog ?: return
+        viewModelScope.launch {
+            when (val result = saveProfile(dialog.name, replaceExisting = dialog.replacing != null)) {
+                is SaveProfileUseCase.Result.Saved -> local.update {
+                    it.copy(saveDialog = null, message = TunerMessage.Saved(result.profile.name, result.replaced))
+                }
+                is SaveProfileUseCase.Result.NeedsReplaceConfirmation ->
+                    updateDialog { it.copy(replacing = result.existing.name) }
+                SaveProfileUseCase.Result.ReservedName -> updateDialog { it.copy(error = SaveNameError.RESERVED) }
+                is SaveProfileUseCase.Result.InvalidName -> updateDialog {
+                    it.copy(
+                        error = when (result.error) {
+                            ProfileName.Error.EMPTY -> SaveNameError.EMPTY
+                            ProfileName.Error.TOO_LONG -> SaveNameError.TOO_LONG
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    private fun updateDialog(change: (SaveDialogState) -> SaveDialogState) =
+        local.update { s -> s.copy(saveDialog = s.saveDialog?.let(change)) }
 
     private fun launchEdit(onFailure: TunerMessage, action: suspend () -> Result<TuningProfile>) {
         if (mode != TunerMode.PRO) return

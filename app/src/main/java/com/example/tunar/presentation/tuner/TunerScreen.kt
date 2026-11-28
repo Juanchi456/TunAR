@@ -15,16 +15,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.tunar.R
 import com.example.tunar.domain.model.NoteName
 import com.example.tunar.domain.model.Pitch
+import com.example.tunar.domain.model.ProfileName
 import com.example.tunar.domain.model.TuningProfile
 import com.example.tunar.domain.model.TuningSystem
 import com.example.tunar.presentation.common.KeepScreenOn
@@ -53,6 +59,7 @@ import com.example.tunar.presentation.tuner.components.TunerPanel
 fun TunerRoute(
     viewModel: TunerViewModel,
     onOpenCalibration: () -> Unit,
+    onOpenProfiles: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val permission = rememberMicPermission(
@@ -78,6 +85,11 @@ fun TunerRoute(
             onPickerDismissed = viewModel::onPickerDismissed,
             onMessageShown = viewModel::onMessageShown,
             onOpenCalibration = onOpenCalibration,
+            onOpenProfiles = onOpenProfiles,
+            onSaveClicked = viewModel::onSaveClicked,
+            onSaveNameChanged = viewModel::onSaveNameChanged,
+            onSaveConfirmed = viewModel::onSaveConfirmed,
+            onSaveDismissed = viewModel::onSaveDismissed,
         ),
     )
 }
@@ -98,6 +110,11 @@ class TunerActions(
     val onPickerDismissed: () -> Unit = {},
     val onMessageShown: () -> Unit = {},
     val onOpenCalibration: () -> Unit = {},
+    val onOpenProfiles: () -> Unit = {},
+    val onSaveClicked: () -> Unit = {},
+    val onSaveNameChanged: (String) -> Unit = {},
+    val onSaveConfirmed: () -> Unit = {},
+    val onSaveDismissed: () -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -146,8 +163,10 @@ fun TunerScreen(state: TunerUiState, actions: TunerActions) {
             if (state.mode == TunerMode.PRO) {
                 PresetSelector(
                     presets = state.presets,
+                    savedProfiles = state.savedProfiles,
                     matchingPreset = state.matchingPreset,
                     onPresetSelected = actions.onPresetSelected,
+                    onManageProfiles = actions.onOpenProfiles,
                     modifier = Modifier.fillMaxWidth(),
                 )
             } else {
@@ -192,11 +211,19 @@ fun TunerScreen(state: TunerUiState, actions: TunerActions) {
 
             if (state.canEdit) {
                 Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                ) {
                     FilledTonalButton(onClick = actions.onToggleEditing, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(if (state.isEditing) Icons.Filled.Check else Icons.Filled.Edit, contentDescription = null)
                         Spacer(Modifier.padding(4.dp))
                         Text(stringResource(if (state.isEditing) R.string.edit_done else R.string.edit_start))
+                    }
+                    OutlinedButton(onClick = actions.onSaveClicked, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Icon(Icons.Filled.Save, contentDescription = null)
+                        Spacer(Modifier.padding(4.dp))
+                        Text(stringResource(R.string.save_profile))
                     }
                 }
                 if (state.isEditing) {
@@ -215,6 +242,15 @@ fun TunerScreen(state: TunerUiState, actions: TunerActions) {
         }
     }
 
+    state.saveDialog?.let { dialog ->
+        SaveProfileDialog(
+            state = dialog,
+            onNameChanged = actions.onSaveNameChanged,
+            onConfirm = actions.onSaveConfirmed,
+            onDismiss = actions.onSaveDismissed,
+        )
+    }
+
     state.pickerStringIndex?.let { index ->
         StringEditorSheet(
             stringNumber = state.profile.strings.size - index,
@@ -229,11 +265,60 @@ fun TunerScreen(state: TunerUiState, actions: TunerActions) {
 }
 
 @Composable
-private fun messageFor(message: TunerMessage): String = stringResource(
-    when (message) {
-        TunerMessage.MAX_STRINGS -> R.string.msg_max_strings
-        TunerMessage.MIN_STRINGS -> R.string.msg_min_strings
-        TunerMessage.INVALID_REFERENCE -> R.string.msg_invalid_reference
-        TunerMessage.INVALID_STRING -> R.string.msg_invalid_string
-    },
-)
+private fun messageFor(message: TunerMessage): String = when (message) {
+    TunerMessage.MaxStrings -> stringResource(R.string.msg_max_strings)
+    TunerMessage.MinStrings -> stringResource(R.string.msg_min_strings)
+    TunerMessage.InvalidReference -> stringResource(R.string.msg_invalid_reference)
+    TunerMessage.InvalidString -> stringResource(R.string.msg_invalid_string)
+    is TunerMessage.Saved ->
+        stringResource(if (message.replaced) R.string.msg_profile_replaced else R.string.msg_profile_saved, message.name)
+}
+
+/** Guardar el perfil con un nombre. Si el nombre ya existe, el botón pasa a «Reemplazar». */
+@Composable
+private fun SaveProfileDialog(
+    state: SaveDialogState,
+    onNameChanged: (String) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.save_title)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = state.name,
+                    onValueChange = onNameChanged,
+                    label = { Text(stringResource(R.string.save_name_label)) },
+                    singleLine = true,
+                    isError = state.error != null,
+                    supportingText = {
+                        Text(
+                            when (state.error) {
+                                SaveNameError.EMPTY -> stringResource(R.string.save_error_empty)
+                                SaveNameError.TOO_LONG -> stringResource(R.string.save_error_too_long, ProfileName.MAX_LENGTH)
+                                SaveNameError.RESERVED -> stringResource(R.string.save_error_reserved)
+                                null -> "${state.name.length}/${ProfileName.MAX_LENGTH}"
+                            },
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                state.replacing?.let {
+                    Text(
+                        stringResource(R.string.save_replace_warning, it),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(stringResource(if (state.replacing != null) R.string.save_replace else R.string.save_confirm))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}

@@ -16,8 +16,11 @@ import com.example.tunar.domain.repository.AudioRepository
 import com.example.tunar.domain.usecase.AnalyzePitchUseCase
 import com.example.tunar.domain.usecase.EditProProfileUseCase
 import com.example.tunar.domain.usecase.ObservePitchUseCase
+import com.example.tunar.domain.usecase.SaveProfileUseCase
 import com.example.tunar.presentation.common.MicPermission
 import com.example.tunar.presentation.tuner.TunerDisplay
+import com.example.tunar.presentation.tuner.SaveNameError
+import com.example.tunar.presentation.tuner.TunerMessage
 import com.example.tunar.presentation.tuner.TunerMode
 import com.example.tunar.presentation.tuner.TunerViewModel
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +57,7 @@ class TunerViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private lateinit var audio: FakeAudio
     private lateinit var profiles: InMemoryTuningProfileRepository
+    private var ids = 0
 
     @Before
     fun setUp() {
@@ -70,6 +74,7 @@ class TunerViewModelTest {
         observePitch = ObservePitchUseCase(audio),
         analyzePitch = AnalyzePitchUseCase(),
         editProProfile = EditProProfileUseCase(profiles),
+        saveProfile = SaveProfileUseCase(profiles) { "id-" + (++ids) },
         profileRepository = profiles,
         detectionConfigRepository = InMemoryDetectionConfigRepository(),
     )
@@ -165,7 +170,43 @@ class TunerViewModelTest {
     }
 
     @Test
-    fun `fijar una cuerda cambia el objetivo`()= runTest(dispatcher) {
+    fun `guardar el perfil con nombre y confirmar el reemplazo`() = runTest(dispatcher) {
+        val pro = viewModel(TunerMode.PRO)
+        backgroundScope.launch { pro.uiState.collect {} }
+        pro.onPresetSelected(BuiltInPresets.DROP_D)
+        pro.onTuningSystemSelected(TuningSystem.JUST_INTONATION)
+
+        // Desde un preset incluido no se propone su nombre.
+        pro.onSaveClicked()
+        assertEquals("", pro.uiState.value.saveDialog?.name)
+        pro.onSaveConfirmed()
+        assertEquals(SaveNameError.EMPTY, pro.uiState.value.saveDialog?.error)
+        pro.onSaveNameChanged("drop d")
+        pro.onSaveConfirmed()
+        assertEquals(SaveNameError.RESERVED, pro.uiState.value.saveDialog?.error)
+
+        pro.onSaveNameChanged("  Drop D   justa ")
+        pro.onSaveConfirmed()
+        assertEquals(null, pro.uiState.value.saveDialog)
+        assertEquals(TunerMessage.Saved("Drop D justa", replaced = false), pro.uiState.value.message)
+        assertEquals(listOf("Drop D justa"), pro.uiState.value.savedProfiles.map { it.name })
+        assertEquals("Drop D justa", pro.uiState.value.matchingPreset?.name)
+
+        // Editar y volver a guardar con el mismo nombre pide confirmación y reemplaza.
+        pro.onReferenceChanged(432.0)
+        assertEquals(null, pro.uiState.value.matchingPreset)
+        pro.onSaveClicked()
+        assertEquals("Drop D justa", pro.uiState.value.saveDialog?.name)
+        pro.onSaveConfirmed()
+        assertEquals("Drop D justa", pro.uiState.value.saveDialog?.replacing)
+        pro.onSaveConfirmed()
+        assertEquals(TunerMessage.Saved("Drop D justa", replaced = true), pro.uiState.value.message)
+        assertEquals(1, pro.uiState.value.savedProfiles.size)
+        assertEquals(432.0, pro.uiState.value.savedProfiles.single().referenceA4Hz, 0.0)
+    }
+
+    @Test
+    fun `fijar una cuerda cambia el objetivo`() = runTest(dispatcher) {
         val vm = viewModel(TunerMode.BASIC)
         backgroundScope.launch { vm.uiState.collect {} }
         vm.onPermissionResult(MicPermission.GRANTED)

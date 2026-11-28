@@ -13,11 +13,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -42,12 +44,17 @@ import com.example.tunar.domain.model.TuningProfile
 import com.example.tunar.domain.model.TuningSystem
 import java.util.Locale
 
-/** Selector de preset (Modo Pro). Muestra "Personalizado" si el perfil no coincide con ninguno. */
+/**
+ * Selector de afinación (Modo Pro): presets incluidos, perfiles guardados y el acceso a
+ * «Mis perfiles». Muestra «Personalizado» si el perfil no coincide con ninguno.
+ */
 @Composable
 fun PresetSelector(
     presets: List<TuningProfile>,
+    savedProfiles: List<TuningProfile>,
     matchingPreset: TuningProfile?,
     onPresetSelected: (TuningProfile) -> Unit,
+    onManageProfiles: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -65,33 +72,73 @@ fun PresetSelector(
                 ),
                 modifier = Modifier.weight(1f),
                 textAlign = TextAlign.Start,
+                maxLines = 1,
             )
             Icon(Icons.Filled.ArrowDropDown, contentDescription = stringResource(R.string.preset_choose))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            presets.forEach { preset ->
-                DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(preset.name)
-                            Text(
-                                preset.strings.joinToString(" ") { it.pitch.label },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    leadingIcon = {
-                        if (preset.id == matchingPreset?.id) Icon(Icons.Filled.Check, contentDescription = null)
-                    },
-                    onClick = {
-                        expanded = false
-                        onPresetSelected(preset)
-                    },
-                )
+            @Composable
+            fun item(profile: TuningProfile) = DropdownMenuItem(
+                text = {
+                    Column {
+                        Text(profile.name)
+                        Text(
+                            profileSummary(profile),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                leadingIcon = {
+                    if (profile.id == matchingPreset?.id) Icon(Icons.Filled.Check, contentDescription = null)
+                },
+                onClick = {
+                    expanded = false
+                    onPresetSelected(profile)
+                },
+            )
+
+            MenuSection(stringResource(R.string.preset_section_builtin))
+            presets.forEach { item(it) }
+            if (savedProfiles.isNotEmpty()) {
+                HorizontalDivider()
+                MenuSection(stringResource(R.string.preset_section_saved))
+                savedProfiles.forEach { item(it) }
             }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.preset_manage)) },
+                leadingIcon = { Icon(Icons.Filled.LibraryMusic, contentDescription = null) },
+                onClick = {
+                    expanded = false
+                    onManageProfiles()
+                },
+            )
         }
     }
+}
+
+@Composable
+private fun MenuSection(title: String) {
+    Text(
+        title,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+    )
+}
+
+/** Resumen de un perfil: cuerdas, sistema (con tónica) y referencia si no es 440 Hz. */
+@Composable
+fun profileSummary(profile: TuningProfile): String {
+    val parts = mutableListOf(profile.strings.joinToString(" ") { it.pitch.label })
+    if (profile.tuningSystem.usesTonic) {
+        parts += stringResource(R.string.summary_system, tuningSystemShortName(profile.tuningSystem), profile.tonic.symbol)
+    }
+    if (profile.referenceA4Hz != TuningProfile.DEFAULT_REFERENCE_HZ) {
+        parts += stringResource(R.string.reference_value, formatReference(profile.referenceA4Hz))
+    }
+    return parts.joinToString(" · ")
 }
 
 /** Panel de edición del Modo Pro: referencia, sistema de afinación, tónica y cantidad de cuerdas. */

@@ -1,0 +1,94 @@
+package com.example.tunar.di
+
+import android.content.Context
+import androidx.room.Room
+import com.example.tunar.data.audio.MicrophoneDataSource
+import com.example.tunar.data.local.ProfileDao
+import com.example.tunar.data.local.TunarDatabase
+import com.example.tunar.data.repository.AudioRepositoryImpl
+import com.example.tunar.data.repository.InMemoryDetectionConfigRepository
+import com.example.tunar.data.repository.RoomTuningProfileRepository
+import com.example.tunar.domain.repository.AudioRepository
+import com.example.tunar.domain.repository.DetectionConfigRepository
+import com.example.tunar.domain.repository.TuningProfileRepository
+import com.example.tunar.domain.usecase.AnalyzePitchUseCase
+import com.example.tunar.domain.usecase.DeleteProfileUseCase
+import com.example.tunar.domain.usecase.EditProProfileUseCase
+import com.example.tunar.domain.usecase.ExportProfileUseCase
+import com.example.tunar.domain.usecase.ImportProfileUseCase
+import com.example.tunar.domain.usecase.ObservePitchUseCase
+import com.example.tunar.domain.usecase.SaveProfileUseCase
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import java.util.UUID
+import javax.inject.Singleton
+
+/**
+ * Inyección de dependencias con Hilt: el único lugar donde se decide qué implementación
+ * concreta recibe cada interfaz del dominio.
+ *
+ * Los casos de uso se crean acá con `@Provides` en lugar de anotar sus constructores, para que
+ * la capa de dominio siga siendo Kotlin puro, sin dependencias de Hilt ni de Android.
+ */
+@Module
+@InstallIn(SingletonComponent::class)
+object AppModule {
+
+    // --- Datos ---------------------------------------------------------------------------
+
+    /** Una sola instancia de la base para toda la app. */
+    @Provides
+    @Singleton
+    fun provideDatabase(@ApplicationContext context: Context): TunarDatabase =
+        Room.databaseBuilder(context, TunarDatabase::class.java, TunarDatabase.NAME).build()
+
+    @Provides
+    fun provideProfileDao(db: TunarDatabase): ProfileDao = db.profileDao()
+
+    @Provides
+    @Singleton
+    fun provideAudioRepository(@ApplicationContext context: Context): AudioRepository =
+        AudioRepositoryImpl(MicrophoneDataSource(context))
+
+    @Provides
+    @Singleton
+    fun provideTuningProfileRepository(dao: ProfileDao): TuningProfileRepository =
+        RoomTuningProfileRepository(dao)
+
+    /** Todavía en memoria: pasa a DataStore en un paso posterior. */
+    @Provides
+    @Singleton
+    fun provideDetectionConfigRepository(): DetectionConfigRepository = InMemoryDetectionConfigRepository()
+
+    // --- Dominio -------------------------------------------------------------------------
+
+    @Provides
+    fun provideAnalyzePitch(): AnalyzePitchUseCase = AnalyzePitchUseCase()
+
+    @Provides
+    fun provideObservePitch(audio: AudioRepository): ObservePitchUseCase = ObservePitchUseCase(audio)
+
+    /** Única instancia: su Mutex ordena las ediciones que llegan de cualquier pantalla. */
+    @Provides
+    @Singleton
+    fun provideEditProProfile(repo: TuningProfileRepository): EditProProfileUseCase = EditProProfileUseCase(repo)
+
+    @Provides
+    fun provideSaveProfile(repo: TuningProfileRepository): SaveProfileUseCase =
+        SaveProfileUseCase(repo, ::newProfileId)
+
+    @Provides
+    fun provideDeleteProfile(repo: TuningProfileRepository): DeleteProfileUseCase = DeleteProfileUseCase(repo)
+
+    @Provides
+    fun provideExportProfile(): ExportProfileUseCase = ExportProfileUseCase()
+
+    @Provides
+    fun provideImportProfile(repo: TuningProfileRepository): ImportProfileUseCase =
+        ImportProfileUseCase(repo, ::newProfileId)
+
+    private fun newProfileId(): String = UUID.randomUUID().toString()
+}

@@ -81,4 +81,49 @@
     <string name="msg_min_strings">El mínimo es 4 cuerdas.</string>
     <string name="msg_invalid_reference">La referencia debe estar entre 400 y 480 Hz.</string>
     <string name="msg_invalid_string">No se pudo aplicar el cambio: la nota debe estar entre B0 y E5 y el ajuste entre −50 y +50 céntimos.</string>
+
+    <!-- Perfiles guardados (RF04) -->
+    <string name="preset_section_builtin">Incluidos</string>
+    <string name="preset_section_saved">Mis perfiles</string>
+    <string name="preset_manage">Administrar perfiles…</string>
+    <string name="summary_system">%1$s sobre %2$s</string>
+    <string name="save_profile">Guardar</string>
+    <string name="save_title">Guardar perfil</string>
+    <string name="save_name_label">Nombre</string>
+    <string name="save_confirm">Guardar</string>
+    <string name="save_replace">Reemplazar</string>
+    <string name="save_replace_warning">Ya hay un perfil llamado «%1$s». Si lo reemplazás, se pierde su afinación anterior.</string>
+    <string name="save_error_empty">Escribí un nombre.</string>
+    <string name="save_error_too_long">Hasta %1$d caracteres.</string>
+    <string name="save_error_reserved">Ese nombre es de un preset incluido. Elegí otro.</string>
+    <string name="msg_profile_saved">Se guardó «%1$s».</string>
+    <string name="msg_profile_replaced">Se actualizó «%1$s».</string>
+    <string name="profiles_title">Mis perfiles</string>
+    <string name="back">Volver</string>
+    <string name="profiles_hint">Tocá un perfil para usarlo en el Modo Pro.</string>
+    <string name="profiles_load">Usar en el Modo Pro</string>
+    <string name="profiles_share">Compartir %1$s</string>
+    <string name="profiles_delete">Borrar %1$s</string>
+    <string name="profiles_empty_title">Todavía no guardaste perfiles</string>
+    <string name="profiles_empty_body">Guardá una afinación desde el Modo Pro con «Guardar», o importá un código que te compartieron.</string>
+    <string name="profiles_delete_title">¿Borrar «%1$s»?</string>
+    <string name="profiles_delete_body">Se borra de este teléfono. Podés deshacerlo enseguida desde el aviso.</string>
+    <string name="delete">Borrar</string>
+    <string name="undo">Deshacer</string>
+    <string name="profiles_use">Usar</string>
+    <string name="profiles_deleted">Se borró «%1$s».</string>
+    <string name="profiles_imported">Se importó «%1$s».</string>
+
+    <!-- Código para compartir (RF05) -->
+    <string name="profiles_import">Importar código</string>
+    <string name="profiles_import_title">Importar un perfil</string>
+    <string name="profiles_import_body">Pegá el código que te compartieron (empieza con TUNAR1-). Se crea un perfil nuevo; no hace falta conexión.</string>
+    <string name="profiles_import_label">Código</string>
+    <string name="profiles_import_confirm">Importar</string>
+    <string name="import_error_not_a_code">No se encontró un código de TunAR en el texto.</string>
+    <string name="import_error_newer">El código es de una versión más nueva de TunAR. Actualizá la app para importarlo.</string>
+    <string name="import_error_corrupted">El código está incompleto o mal copiado. Copialo de nuevo, entero.</string>
+    <string name="import_error_invalid">El código no tiene una afinación válida.</string>
+    <string name="share_chooser_title">Compartir perfil</string>
+    <string name="share_text">Afinación «%1$s» para TunAR: %2$s</string>
 </resources>

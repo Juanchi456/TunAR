@@ -31,14 +31,32 @@ sealed interface TunerDisplay {
     data class Error(val message: String) : TunerDisplay
 }
 
-/** Mensajes puntuales (snackbar) por acciones de edición que no se pudieron aplicar. */
-enum class TunerMessage { MAX_STRINGS, MIN_STRINGS, INVALID_REFERENCE, INVALID_STRING }
+/** Mensajes puntuales (snackbar): ediciones que no se pudieron aplicar y perfiles guardados. */
+sealed interface TunerMessage {
+    data object MaxStrings : TunerMessage
+    data object MinStrings : TunerMessage
+    data object InvalidReference : TunerMessage
+    data object InvalidString : TunerMessage
+    data class Saved(val name: String, val replaced: Boolean) : TunerMessage
+}
+
+/** Diálogo para guardar el perfil de trabajo con un nombre (RF04). */
+data class SaveDialogState(
+    val name: String,
+    val error: SaveNameError? = null,
+    /** Nombre de un perfil guardado que se va a reemplazar: el diálogo pide confirmación. */
+    val replacing: String? = null,
+)
+
+enum class SaveNameError { EMPTY, TOO_LONG, RESERVED }
 
 data class TunerUiState(
     val mode: TunerMode,
     val profile: TuningProfile = BuiltInPresets.STANDARD,
     val presets: List<TuningProfile> = BuiltInPresets.ALL,
-    /** Preset que coincide con el perfil actual, o null si es una afinación personalizada. */
+    /** Perfiles guardados por el usuario (Modo Pro). */
+    val savedProfiles: List<TuningProfile> = emptyList(),
+    /** Preset o perfil guardado que coincide con el perfil actual, o null si es una afinación sin guardar. */
     val matchingPreset: TuningProfile? = BuiltInPresets.STANDARD,
     val display: TunerDisplay = TunerDisplay.NeedsPermission,
     val lockedStringIndex: Int? = null,
@@ -46,6 +64,7 @@ data class TunerUiState(
     /** Cuerda cuya nota se está eligiendo en el selector (modo edición). */
     val pickerStringIndex: Int? = null,
     val message: TunerMessage? = null,
+    val saveDialog: SaveDialogState? = null,
 ) {
     val canEdit: Boolean get() = mode == TunerMode.PRO
 
