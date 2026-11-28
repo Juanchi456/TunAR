@@ -1,12 +1,16 @@
 package com.example.tunar.di
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
 import com.example.tunar.data.audio.MicrophoneDataSource
 import com.example.tunar.data.local.ProfileDao
 import com.example.tunar.data.local.TunarDatabase
 import com.example.tunar.data.repository.AudioRepositoryImpl
-import com.example.tunar.data.repository.InMemoryDetectionConfigRepository
+import com.example.tunar.data.repository.DataStoreDetectionConfigRepository
 import com.example.tunar.data.repository.RoomTuningProfileRepository
 import com.example.tunar.domain.repository.AudioRepository
 import com.example.tunar.domain.repository.DetectionConfigRepository
@@ -58,10 +62,16 @@ object AppModule {
     fun provideTuningProfileRepository(dao: ProfileDao): TuningProfileRepository =
         RoomTuningProfileRepository(dao)
 
-    /** Todavía en memoria: pasa a DataStore en un paso posterior. */
+    /** Un solo DataStore por archivo en toda la app (DataStore lo exige). */
     @Provides
     @Singleton
-    fun provideDetectionConfigRepository(): DetectionConfigRepository = InMemoryDetectionConfigRepository()
+    fun providePreferencesDataStore(@ApplicationContext context: Context): DataStore<Preferences> =
+        PreferenceDataStoreFactory.create { context.preferencesDataStoreFile(DETECTION_PREFERENCES) }
+
+    @Provides
+    @Singleton
+    fun provideDetectionConfigRepository(dataStore: DataStore<Preferences>): DetectionConfigRepository =
+        DataStoreDetectionConfigRepository(dataStore)
 
     // --- Dominio -------------------------------------------------------------------------
 
@@ -91,4 +101,6 @@ object AppModule {
         ImportProfileUseCase(repo, ::newProfileId)
 
     private fun newProfileId(): String = UUID.randomUUID().toString()
+
+    private const val DETECTION_PREFERENCES = "detection_config"
 }

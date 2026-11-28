@@ -19,10 +19,10 @@ Leer junto con `TPOA_2026.md` (consigna), `Clases y Definiciones de la catedra/0
 Pasos 1 a 4 del plan de la Fase 1 y la persistencia de la Fase 1b, en un único módulo Android con capas por paquete:
 
 - **Dominio** (`domain/`): `Pitch`/`NoteName` (MIDI, rango B0–E5), `TuningProfile` inmutable (4 a 8 cuerdas, referencia 400–480 Hz, sistema de afinación, tónica y ajuste manual por cuerda), `TuningSystem` (igual, justa y pitagórica, como tablas de razones), `TuningMath`, presets Estándar/Drop D/Open D, `AnalyzePitchUseCase` (tolerancia de afinado ±5 ¢, a ratificar), `ObservePitchUseCase` (con `frames()` para la calibración), `EditProProfileUseCase` (con Mutex), casos de uso de la biblioteca (`SaveProfileUseCase`, `DeleteProfileUseCase`, `ExportProfileUseCase`, `ImportProfileUseCase`), `ProfileName` (reglas del nombre), `ProfileShareCode` (formato del código, versión 1), `PitchSignalFilter` (mediana de 5, confirmación de saltos, histéresis), `CalibrationStats`.
-- **Datos** (`data/`): `MicrophoneDataSource` (AudioRecord PCM 16 bits; fuente UNPROCESSED si el equipo la declara, si no VOICE_RECOGNITION; medición de tasa con AudioTimestamp), `PitchAnalyzer` (ventana deslizante sobre TarsosDSP 2.5 desde su repo Maven oficial), **Room** para perfiles (`data/local/`: `ProfileEntity` 1–N `ProfileStringEntity` con FK en cascada, `ProfileDao`, `TunarDatabase` versión 1 con esquema exportado en `app/schemas/`, mappers) y `RoomTuningProfileRepository`. La configuración de detección sigue en memoria.
+- **Datos** (`data/`): `MicrophoneDataSource` (AudioRecord PCM 16 bits; fuente UNPROCESSED si el equipo la declara, si no VOICE_RECOGNITION; medición de tasa con AudioTimestamp), `PitchAnalyzer` (ventana deslizante sobre TarsosDSP 2.5 desde su repo Maven oficial), **Room** para perfiles (`data/local/`: `ProfileEntity` 1–N `ProfileStringEntity` con FK en cascada, `ProfileDao`, `TunarDatabase` versión 1 con esquema exportado en `app/schemas/`, mappers) y `RoomTuningProfileRepository`. La configuración de detección se guarda con **Preferences DataStore** (`DataStoreDetectionConfigRepository` y `DetectionConfigPreferences`, con versión de claves y valores por defecto si algo falta o no es válido).
 - **Presentación** (`presentation/`): Compose + Material 3, barra Básico/Pro, `TunerViewModel` (micrófono abierto solo mientras se observa), todos los estados de la pantalla, edición Pro (nota/octava y ajuste fino por cuerda, 4–8 cuerdas, referencia, sistema y tónica), pantalla de **Calibración** (desde el ícono de matraz del Modo Pro) con informe copiable, botón **Guardar** y diálogo con nombre en el Modo Pro, y pantalla **Mis perfiles** (cargar, compartir, importar, borrar con deshacer).
 - DI con **Hilt** en `di/AppModule.kt` (los casos de uso se proveen ahí para que el dominio no dependa de Hilt). `TunerViewModel` usa inyección asistida para el modo.
-- Tests: 59 unitarios (dominio, ViewModel, código para compartir, biblioteca de perfiles, banco sintético `PitchDetectionBenchTest` que genera `app/build/reports/calibration-bench.md`) y 4 instrumentados de Room (`app/src/androidTest/`, se corren con `ANDROID_SERIAL=emulator-5554`).
+- Tests: 63 unitarios (dominio, ViewModel, código para compartir, biblioteca de perfiles, configuración en DataStore, banco sintético `PitchDetectionBenchTest` que genera `app/build/reports/calibration-bench.md`) y 4 instrumentados de Room (`app/src/androidTest/`, se corren con `ANDROID_SERIAL=emulator-5554`).
 
 ## 3. Cambios del 28/11 (commiteados en `fase-1`, sin push)
 
@@ -45,7 +45,7 @@ Datos completos en `Pruebas/Mediciones en dispositivo.md` (20 lecturas, Samsung 
 ## 5. Pendientes, en orden sugerido para seguir
 
 **Decisiones de la app que esperan el visto bueno del usuario** (propuestas, no implementadas):
-1. **FastYin como algoritmo por defecto** (`DetectionConfig.algorithm`): misma precisión que YIN y la mitad de tiempo de proceso. La evidencia ya alcanza.
+1. ~~FastYin como algoritmo por defecto~~: hecho el 28/11 (`DetectionConfig.algorithm`). El banco sintético ahora verifica YIN y FastYin.
 2. **Nivel mínimo de señal** para mostrar una lectura (algo entre −48 dBFS, donde falló B0, y −31,6 dBFS, donde F#1 anduvo bien), para cumplir el criterio de «señal débil» en lugar de un valor erróneo.
 3. **Selector de fuente de audio en la calibración** (VOICE_RECOGNITION / UNPROCESSED / MIC) para comparar el nivel en graves. Marcado como pendiente.
 
@@ -81,7 +81,7 @@ Datos completos en `Pruebas/Mediciones en dispositivo.md` (20 lecturas, Samsung 
 
 **Fase 1b (la consigna exige persistencia en la entrega final):**
 10. ~~Room para perfiles (RF04) y código para compartir (RF05)~~: hecho el 28/11.
-11. Persistir la configuración de detección y la corrección de tasa con **DataStore** (hoy se pierden al cerrar la app).
+11. ~~Configuración de detección y corrección de tasa con DataStore~~: hecho el 28/11. Si nunca se calibró no se guarda nada y rigen los valores por defecto del código; al cambiar algo se guarda la configuración completa. La pantalla de calibración tiene «Restablecer valores por defecto» (conserva la corrección de tasa medida). Probado en el emulador con cierre forzado.
 12. Documento de la preentrega: agregar RF05 (compartir e importar perfiles con un código) como requisito propio y corregir la contradicción de «compartir perfiles a través de la red» en fuera de alcance y en Offline First (el código se comparte como texto por otras apps, sin servidor). Decisión del usuario (28/11): está bien tener más de 4 requisitos aunque la consigna pida entre 3 y 4.
 
 **Detalles menores:** textos de la pantalla de calibración escritos en el código; el «–» del estado sin señal se ve como un bloque; `applicationId` sigue siendo `com.example.tunar`; no hay tests instrumentados de UI; si el análisis tarda más que un hop el audio se acumula (hoy solo se avisa en la calibración).

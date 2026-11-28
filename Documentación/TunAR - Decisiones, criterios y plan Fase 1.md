@@ -60,7 +60,8 @@ Los umbrales son propuestas, a ratificar tras la primera ronda de mediciones.
 | Código de perfil (Fase 1b) | Exportar e importar devuelve un perfil idéntico. Cubierto por `ProfileShareCodeTest` (presets, 4 a 8 cuerdas, los tres sistemas, ajustes extremos, referencia 400–480 Hz) |
 
 ## 4. Consideraciones técnicas de la detección
-- TarsosDSP ofrece YIN, FastYin y MPM. Se comparan los tres en el banco de calibración antes de elegir.
+- TarsosDSP ofrece YIN, FastYin y MPM. Se comparan los tres en el banco de calibración antes de elegir. **Elegido (28/11): FastYin**, con la misma precisión que YIN en el teléfono y la mitad del tiempo de proceso; MPM se descarta porque no detecta las notas graves.
+- La configuración de detección (resultado de la calibración) se guarda con Preferences DataStore: son pocos valores de configuración del dispositivo, no datos estructurados, y no viajan con los perfiles.
 - YIN mide períodos hasta la mitad del buffer: para B0 a 44,1 kHz hace falta un buffer de al menos 4096 muestras (~93 ms). Cálculo propio, a confirmar.
 - La tasa de muestreo real puede diferir de la nominal, lo que genera un error constante en céntimos. La calibración mide y corrige ese factor.
 - Para Android, TarsosDSP se incorpora como JAR en `/app/libs/`; resolver en el paso 1.

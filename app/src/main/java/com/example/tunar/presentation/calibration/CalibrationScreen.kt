@@ -88,6 +88,7 @@ fun CalibrationRoute(viewModel: CalibrationViewModel, onBack: () -> Unit) {
         onMeasureRate = viewModel::measureSampleRate,
         onApplyCorrection = viewModel::applySampleRateCorrection,
         onClearCorrection = viewModel::clearSampleRateCorrection,
+        onRestoreDefaults = viewModel::onRestoreDefaults,
         onCopyReport = { copyToClipboard(context, viewModel.buildReport()) },
     )
 }
@@ -106,6 +107,7 @@ fun CalibrationScreen(
     onMeasureRate: () -> Unit,
     onApplyCorrection: () -> Unit,
     onClearCorrection: () -> Unit,
+    onRestoreDefaults: () -> Unit,
     onCopyReport: () -> Unit,
 ) {
     val c = state.config
@@ -269,10 +271,13 @@ fun CalibrationScreen(
                     onConfigChanged(c.copy(silenceThresholdDb = it))
                 }
                 Text(
-                    "Los cambios se aplican también al afinador.",
+                    "Los cambios se aplican también al afinador y quedan guardados en este teléfono.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                TextButton(onClick = onRestoreDefaults, enabled = !c.hasDefaultParameters) {
+                    Text("Restablecer valores por defecto")
+                }
             }
         }
     }

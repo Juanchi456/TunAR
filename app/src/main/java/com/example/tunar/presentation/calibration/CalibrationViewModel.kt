@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -68,8 +69,15 @@ class CalibrationViewModel @Inject constructor(
     private val configRepository: DetectionConfigRepository,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(CalibrationUiState(config = configRepository.config.value))
+    private val _state = MutableStateFlow(CalibrationUiState(config = DetectionConfig()))
     val state: StateFlow<CalibrationUiState> = _state.asStateFlow()
+
+    init {
+        // La configuración guardada llega de DataStore; mientras tanto se muestran los valores por defecto.
+        viewModelScope.launch {
+            _state.update { it.copy(config = configRepository.config.first()) }
+        }
+    }
 
     private var captureJob: Job? = null
     private var stats = newStats()
@@ -108,6 +116,10 @@ class CalibrationViewModel @Inject constructor(
         _state.update { it.copy(expectedPitch = next) }
         resetStats()
     }
+
+    /** Vuelve a los parámetros por defecto, conservando la corrección de tasa medida en este teléfono. */
+    fun onRestoreDefaults() =
+        onConfigChanged(DetectionConfig(sampleRateCorrection = _state.value.config.sampleRateCorrection))
 
     fun onConfigChanged(config: DetectionConfig) {
         val wasRunning = captureJob?.isActive == true

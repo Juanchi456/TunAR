@@ -5,7 +5,6 @@ import com.example.tunar.domain.model.PitchSample
 import com.example.tunar.domain.model.SampleRateMeasurement
 import com.example.tunar.domain.model.TuningProfile
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Fuente de audio analizado. El audio se procesa en memoria y nunca se guarda ni se transmite.
@@ -49,9 +48,12 @@ interface TuningProfileRepository {
     suspend fun setActiveProProfile(profile: TuningProfile)
 }
 
-/** Configuración de detección vigente (resultado de la calibración). */
+/**
+ * Configuración de detección vigente (resultado de la calibración). Se conserva al cerrar la
+ * app; si nunca se calibró, son los valores por defecto de [DetectionConfig].
+ */
 interface DetectionConfigRepository {
-    val config: StateFlow<DetectionConfig>
+    val config: Flow<DetectionConfig>
 
     suspend fun update(config: DetectionConfig)
 }

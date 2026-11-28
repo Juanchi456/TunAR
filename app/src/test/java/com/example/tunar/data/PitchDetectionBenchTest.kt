@@ -158,7 +158,7 @@ class PitchDetectionBenchTest {
         report.appendLine("| Buffer | Ventana ms | Hz mínima medible | Notas con lecturas válidas | Octava (total) |")
         report.appendLine("|---|---|---|---|---|")
         for (size in listOf(2048, 4096, 8192)) {
-            val config = DetectionConfig(bufferSize = size, hopSize = 1024)
+            val config = DetectionConfig(algorithm = PitchAlgorithm.YIN, bufferSize = size, hopSize = 1024)
             val rows = notes.map { run(config, Signal.STRING, it) }
             report.appendLine(
                 "| $size | ${fmt(config.windowMillis, 0)} | ${fmt(config.lowestMeasurableHz)} | " +
@@ -171,11 +171,14 @@ class PitchDetectionBenchTest {
         file.writeText(report.toString())
         println(report)
 
-        // Criterio de calidad: tono puro con error ≤ ±2 céntimos y sin errores de octava (YIN por defecto).
-        results.getValue(PitchAlgorithm.YIN to Signal.SINE).forEach { r ->
-            assertTrue("YIN no detectó ${r.note}", r.errors.isNotEmpty())
-            assertTrue("YIN ${r.note}: error máx ${r.maxAbsError}", r.maxAbsError!! <= 2.0)
-            assertEquals("YIN ${r.note}: errores de octava", 0, r.octaveErrors)
+        // Criterio de calidad: tono puro con error ≤ ±2 céntimos y sin errores de octava, para YIN
+        // y para el algoritmo por defecto (FastYin).
+        for (algorithm in setOf(PitchAlgorithm.YIN, DetectionConfig().algorithm)) {
+            results.getValue(algorithm to Signal.SINE).forEach { r ->
+                assertTrue("${algorithm.label} no detectó ${r.note}", r.errors.isNotEmpty())
+                assertTrue("${algorithm.label} ${r.note}: error máx ${r.maxAbsError}", r.maxAbsError!! <= 2.0)
+                assertEquals("${algorithm.label} ${r.note}: errores de octava", 0, r.octaveErrors)
+            }
         }
     }
 }

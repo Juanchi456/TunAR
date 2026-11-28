@@ -19,12 +19,15 @@ enum class PitchAlgorithm(val label: String, val defaultThreshold: Double) {
  * Con YIN, el período máximo medible es la mitad del buffer: para B0 (30,87 Hz) a 44,1 kHz
  * el período es de ~1429 muestras, así que el buffer debe ser de al menos 4096 (~93 ms).
  *
+ * @param algorithm FastYin por defecto: en el teléfono dio la misma precisión que YIN (~0 ¢,
+ *        100 % de lecturas dentro de ±2 ¢ con generador) con la mitad del tiempo de proceso
+ *        (p95 de 8–10 ms contra 16–18 ms, sobre un hop de 23,2 ms). Ver `Pruebas/Mediciones en dispositivo.md`.
  * @param hopSize muestras nuevas entre dos detecciones consecutivas (ventana deslizante).
  * @param sampleRateCorrection factor medido (tasa real / tasa nominal). Corrige el error
  *        constante en céntimos que produce un reloj de audio que no coincide con el nominal.
  */
 data class DetectionConfig(
-    val algorithm: PitchAlgorithm = PitchAlgorithm.YIN,
+    val algorithm: PitchAlgorithm = PitchAlgorithm.FAST_YIN,
     val sampleRate: Int = 44_100,
     val bufferSize: Int = 4096,
     val hopSize: Int = 1024,
@@ -39,6 +42,10 @@ data class DetectionConfig(
 
     val windowMillis: Double get() = bufferSize * 1000.0 / sampleRate
     val hopMillis: Double get() = hopSize * 1000.0 / sampleRate
+
+    /** Parámetros iguales a los por defecto (sin contar la corrección de tasa, que es propia del teléfono). */
+    val hasDefaultParameters: Boolean
+        get() = this == DetectionConfig(sampleRateCorrection = sampleRateCorrection)
 
     /** Frecuencia más baja que el algoritmo puede medir con este buffer (período ≤ buffer/2). */
     val lowestMeasurableHz: Double get() = sampleRate / (bufferSize / 2.0)
