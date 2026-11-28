@@ -191,6 +191,10 @@ fun CalibrationScreen(
             // --- Resultados ---
             Section("Resultados") {
                 val s = state.summary
+                Metric("Duración / ventanas", "${fmt(s.durationSeconds, 1)} s / ${s.frames}")
+                Metric("Ventanas con altura / sin altura / silencio", "${fmt(s.pitchedFramesPct, 0)} / ${fmt(s.unpitchedFramesPct, 0)} / ${fmt(s.silentFramesPct, 0)} %")
+                Metric("Nivel con señal / en silencio", "${fmt(s.signalLevelDb, 0)} / ${fmt(s.silenceLevelDb, 0)} dBFS")
+                Metric("Avisos de «señal poco clara»", "${s.unclearShownCount}")
                 Metric("Lecturas (nota correcta)", "${s.readings} (${s.correctReadings})")
                 Metric("Error medio", "${signedFmt(s.meanErrorCents)} ¢")
                 Metric("Desvío estándar (total / último s)", "${fmt(s.stdDevCents)} / ${fmt(s.recentStdDevCents)} ¢")

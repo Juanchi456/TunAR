@@ -75,6 +75,19 @@ sealed interface PitchEstimate {
     data class Pitched(val frequencyHz: Double, override val sample: PitchSample) : PitchEstimate
 }
 
+/**
+ * Una ventana analizada, clasificada con los umbrales de la configuración.
+ *
+ * @param estimate lo que la ventana produjo después del filtro, o null si el filtro la retuvo
+ *        (esperando confirmación o por histéresis).
+ */
+data class PitchFrame(
+    val sample: PitchSample,
+    val isSilent: Boolean,
+    val isPitched: Boolean,
+    val estimate: PitchEstimate?,
+)
+
 /** Medición de la tasa de muestreo efectiva del micrófono. */
 data class SampleRateMeasurement(
     val nominalRate: Int,

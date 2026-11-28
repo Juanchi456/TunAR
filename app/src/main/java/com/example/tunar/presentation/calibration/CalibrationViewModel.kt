@@ -6,11 +6,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.tunar.domain.calibration.CalibrationStats
 import com.example.tunar.domain.calibration.CalibrationSummary
+import com.example.tunar.domain.calibration.FrameKind
 import com.example.tunar.domain.calibration.ReadingKind
 import com.example.tunar.domain.model.DetectionConfig
 import com.example.tunar.domain.model.NoteName
 import com.example.tunar.domain.model.Pitch
 import com.example.tunar.domain.model.PitchEstimate
+import com.example.tunar.domain.model.PitchFrame
 import com.example.tunar.domain.model.SampleRateMeasurement
 import com.example.tunar.domain.music.TuningMath
 import com.example.tunar.domain.repository.AudioRepository
@@ -68,7 +70,7 @@ class CalibrationViewModel(
 
     private var captureJob: Job? = null
     private var stats = newStats()
-    private var readingsSinceSummary = 0
+    private var framesSinceSummary = 0
 
     fun onPermissionChecked(granted: Boolean) {
         _state.update { it.copy(permissionGranted = granted) }
@@ -79,21 +81,21 @@ class CalibrationViewModel(
         if (!_state.value.permissionGranted || captureJob?.isActive == true) return
         _state.update { it.copy(running = true, error = null) }
         captureJob = viewModelScope.launch {
-            observePitch(_state.value.config)
+            observePitch.frames(_state.value.config)
                 .catch { e -> _state.update { it.copy(error = e.message ?: e.toString(), running = false) } }
-                .collect(::onEstimate)
+                .collect(::onFrame)
         }
     }
 
     fun stop() {
         captureJob?.cancel()
         captureJob = null
-        _state.update { it.copy(running = false, liveSignal = LiveSignal.IDLE) }
+        _state.update { it.copy(running = false, liveSignal = LiveSignal.IDLE, summary = stats.summary()) }
     }
 
     fun resetStats() {
         stats = newStats()
-        readingsSinceSummary = 0
+        framesSinceSummary = 0
         _state.update { it.copy(summary = CalibrationSummary.EMPTY) }
     }
 
@@ -143,7 +145,7 @@ class CalibrationViewModel(
     fun buildReport(): String {
         val s = _state.value
         val c = s.config
-        val sum = s.summary
+        val sum = stats.summary() // incluye las lecturas posteriores al último refresco de pantalla
         fun f(v: Double?, d: Int = 2) = v?.let { String.format(Locale.ROOT, "%.${d}f", it) } ?: "—"
         return buildString {
             appendLine("TunAR · Calibración · ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(Date())}")
@@ -155,11 +157,27 @@ class CalibrationViewModel(
                 appendLine("Tasa medida: ${f(it.measuredRate, 1)} Hz (${it.method}, ${it.durationMillis} ms) → error ${f(it.errorCents)} ¢")
             }
             appendLine("Nota esperada: ${s.expectedPitch} (${f(TuningMath.frequencyOf(s.expectedPitch, 440.0))} Hz)")
+            appendLine("Duración: ${f(sum.durationSeconds, 1)} s · ventanas: ${sum.frames} · con altura ${f(sum.pitchedFramesPct, 1)} % · sin altura ${f(sum.unpitchedFramesPct, 1)} % · silencio ${f(sum.silentFramesPct, 1)} %")
+            appendLine("Nivel con señal: ${f(sum.signalLevelDb, 1)} dBFS · nivel en silencio: ${f(sum.silenceLevelDb, 1)} dBFS · avisos de señal poco clara: ${sum.unclearShownCount}")
             appendLine("Lecturas: ${sum.readings} (nota correcta ${sum.correctReadings})")
             appendLine("Error medio: ${f(sum.meanErrorCents)} ¢ · desvío ${f(sum.stdDevCents)} ¢ · desvío último segundo ${f(sum.recentStdDevCents)} ¢")
             appendLine("Dentro de ±2 ¢: ${f(sum.within2CentsPct, 1)} % · ±5 ¢: ${f(sum.within5CentsPct, 1)} % · ±8 ¢: ${f(sum.within8CentsPct, 1)} %")
             appendLine("Errores de octava: ${f(sum.octaveErrorPct, 1)} % · otra nota: ${f(sum.otherNotePct, 1)} %")
             appendLine("Proceso p95: ${f(sum.processingP95Millis)} ms · pipeline p95: ${f(sum.pipelineP95Millis)} ms · latencia estimada p95: ${f(s.estimatedLatencyP95Millis, 0)} ms")
+        }
+    }
+
+    private fun onFrame(frame: PitchFrame) {
+        val kind = when {
+            frame.isSilent -> FrameKind.SILENT
+            frame.isPitched -> FrameKind.PITCHED
+            else -> FrameKind.UNPITCHED
+        }
+        stats.addFrame(kind, frame.sample.levelDb, frame.sample.capturedAtNanos)
+        frame.estimate?.let(::onEstimate)
+        if (++framesSinceSummary >= SUMMARY_EVERY_FRAMES) {
+            framesSinceSummary = 0
+            _state.update { it.copy(summary = stats.summary()) }
         }
     }
 
@@ -170,16 +188,17 @@ class CalibrationViewModel(
                 it.copy(liveSignal = LiveSignal.SILENCE, liveFrequencyHz = null, liveCentsFromExpected = null,
                     liveKind = null, liveLevelDb = sample.levelDb)
             }
-            is PitchEstimate.Unclear -> _state.update {
-                it.copy(liveSignal = LiveSignal.UNCLEAR, liveFrequencyHz = null, liveCentsFromExpected = null,
-                    liveKind = null, liveLevelDb = sample.levelDb)
+            is PitchEstimate.Unclear -> {
+                if (_state.value.liveSignal != LiveSignal.UNCLEAR) stats.addUnclearShown()
+                _state.update {
+                    it.copy(liveSignal = LiveSignal.UNCLEAR, liveFrequencyHz = null, liveCentsFromExpected = null,
+                        liveKind = null, liveLevelDb = sample.levelDb)
+                }
             }
             is PitchEstimate.Pitched -> {
                 val pipelineMs = (SystemClock.elapsedRealtimeNanos() - sample.capturedAtNanos) / 1e6
                 val kind = stats.add(estimate.frequencyHz, sample.processingNanos / 1e6, pipelineMs)
                 val expectedHz = TuningMath.frequencyOf(_state.value.expectedPitch, 440.0)
-                val refreshSummary = ++readingsSinceSummary >= SUMMARY_EVERY
-                if (refreshSummary) readingsSinceSummary = 0
                 _state.update {
                     it.copy(
                         liveSignal = LiveSignal.PITCHED,
@@ -187,7 +206,6 @@ class CalibrationViewModel(
                         liveCentsFromExpected = TuningMath.centsBetween(estimate.frequencyHz, expectedHz),
                         liveKind = kind,
                         liveLevelDb = sample.levelDb,
-                        summary = if (refreshSummary) stats.summary() else it.summary,
                     )
                 }
             }
@@ -202,6 +220,7 @@ class CalibrationViewModel(
 
     private companion object {
         const val MEASURE_MILLIS = 10_000L
-        const val SUMMARY_EVERY = 5
+        /** Refresco de las métricas en pantalla: ~4 veces por segundo con hop de 1024. */
+        const val SUMMARY_EVERY_FRAMES = 10
     }
 }

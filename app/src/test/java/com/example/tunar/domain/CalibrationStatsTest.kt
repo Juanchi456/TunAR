@@ -1,6 +1,8 @@
 package com.example.tunar.domain
 
 import com.example.tunar.domain.calibration.CalibrationStats
+import com.example.tunar.domain.calibration.CalibrationSummary
+import com.example.tunar.domain.calibration.FrameKind
 import com.example.tunar.domain.calibration.ReadingKind
 import com.example.tunar.domain.model.NoteName
 import com.example.tunar.domain.model.Pitch
@@ -39,6 +41,33 @@ class CalibrationStatsTest {
         assertEquals(100.0 * 5 / 6, s.within8CentsPct!!, 1e-6)
         assertEquals(100.0 / 7, s.octaveErrorPct!!, 1e-6)
         assertEquals(5.0, s.pipelineP95Millis!!, 1e-9)
+    }
+
+    @Test
+    fun `ventanas crudas, nivel y duracion`() {
+        val stats = CalibrationStats(a2, 440.0)
+        // 1 s de ventanas: 6 con altura, 2 sin altura, 2 en silencio.
+        repeat(6) { stats.addFrame(FrameKind.PITCHED, -20.0, it * 100_000_000L) }
+        repeat(2) { stats.addFrame(FrameKind.UNPITCHED, -40.0, (6 + it) * 100_000_000L) }
+        repeat(2) { stats.addFrame(FrameKind.SILENT, -60.0, (8 + it) * 100_000_000L) }
+        stats.addUnclearShown()
+
+        val s = stats.summary()
+        assertEquals(0, s.readings) // ninguna lectura estable todavía, pero hay resumen
+        assertNull(s.octaveErrorPct)
+        assertEquals(10, s.frames)
+        assertEquals(0.9, s.durationSeconds!!, 1e-9)
+        assertEquals(60.0, s.pitchedFramesPct!!, 1e-9)
+        assertEquals(20.0, s.unpitchedFramesPct!!, 1e-9)
+        assertEquals(20.0, s.silentFramesPct!!, 1e-9)
+        assertEquals(-25.0, s.signalLevelDb!!, 1e-9) // (6·-20 + 2·-40) / 8
+        assertEquals(-60.0, s.silenceLevelDb!!, 1e-9)
+        assertEquals(1, s.unclearShownCount)
+    }
+
+    @Test
+    fun `sin datos el resumen esta vacio`() {
+        assertEquals(CalibrationSummary.EMPTY, CalibrationStats(a2, 440.0).summary())
     }
 
     @Test
