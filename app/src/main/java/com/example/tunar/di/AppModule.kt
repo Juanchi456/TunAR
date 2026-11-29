@@ -102,5 +102,9 @@ object AppModule {
 
     private fun newProfileId(): String = UUID.randomUUID().toString()
 
+    /**
+     * Archivo files/datastore/detection_config.preferences_pb. Si cambia el nombre, actualizar
+     * res/xml/backup_rules.xml y data_extraction_rules.xml, que lo excluyen del respaldo.
+     */
     private const val DETECTION_PREFERENCES = "detection_config"
 }

@@ -1,19 +1,15 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   Respaldo en la nube y transferencia a un teléfono nuevo (Android 12 o posterior).
+   Viajan los perfiles (base de Room). La configuración de detección no: es la calibración
+   de este teléfono y en otro equipo daría lecturas corridas. El teléfono nuevo arranca con
+   los valores por defecto hasta que se calibre.
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <exclude domain="file" path="datastore/detection_config.preferences_pb" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="file" path="datastore/detection_config.preferences_pb" />
     </device-transfer>
-    -->
 </data-extraction-rules>
