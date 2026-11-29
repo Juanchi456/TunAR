@@ -39,6 +39,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.LocalActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.tunar.R
 import com.example.tunar.domain.model.NoteName
@@ -67,6 +70,12 @@ fun TunerRoute(
         onRequestResult = viewModel::onPermissionResult,
     )
     KeepScreenOn()
+    // Salir de la pantalla (navegar, cambiar de modo, pasar a segundo plano) borra las cuerdas
+    // marcadas como afinadas. Una rotación también detiene la Activity, pero no es una salida.
+    val activity = LocalActivity.current
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (activity?.isChangingConfigurations != true) viewModel.onScreenLeft()
+    }
     TunerScreen(
         state = state,
         actions = TunerActions(
@@ -193,6 +202,7 @@ fun TunerScreen(state: TunerUiState, actions: TunerActions) {
                 offsetsCents = state.profile.strings.indices.map { state.profile.totalOffsetCents(it) },
                 activeIndex = state.activeStringIndex,
                 lockedIndex = state.lockedStringIndex,
+                tunedIndices = state.tunedStringIndices,
                 isEditing = state.isEditing,
                 onStringTapped = actions.onStringTapped,
             )

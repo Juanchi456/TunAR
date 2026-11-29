@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.GraphicEq
@@ -105,7 +106,48 @@ fun TunerPanel(
             )
 
             is TunerDisplay.Reading -> DetectedReading(display.reading, stringCount)
+
+            is TunerDisplay.PlayingReference -> ReferenceTone(display, stringCount)
         }
+    }
+}
+
+/** Suena el tono de referencia: la nota objetivo en el color de la marca y la aguja quieta. */
+@Composable
+private fun ReferenceTone(display: TunerDisplay.PlayingReference, stringCount: Int) {
+    val color = MaterialTheme.colorScheme.primary
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text(display.pitch.note.symbol, style = NoteTextStyle, color = color)
+        Text(
+            display.pitch.octave.toString(),
+            style = OctaveTextStyle,
+            color = color,
+            modifier = Modifier.padding(bottom = 14.dp),
+        )
+    }
+    val label = if (abs(display.targetOffsetCents) < 0.05) display.pitch.label
+    else stringResource(R.string.string_with_offset, display.pitch.label, formatSignedCents(display.targetOffsetCents))
+    Text(
+        text = stringResource(
+            R.string.tone_line, stringCount - display.stringIndex, label, formatHz(display.frequencyHz),
+        ),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(20.dp))
+    val text = stringResource(R.string.tone_playing)
+    TuningMeter(cents = null, needleColor = MaterialTheme.colorScheme.outline, description = text)
+    Spacer(Modifier.height(20.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = color)
+        Spacer(Modifier.size(8.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
     }
 }
 

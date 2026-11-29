@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
+import com.example.tunar.data.audio.AudioTrackTonePlayer
 import com.example.tunar.data.audio.MicrophoneDataSource
 import com.example.tunar.data.local.ProfileDao
 import com.example.tunar.data.local.TunarDatabase
@@ -14,6 +15,7 @@ import com.example.tunar.data.repository.DataStoreDetectionConfigRepository
 import com.example.tunar.data.repository.RoomTuningProfileRepository
 import com.example.tunar.domain.repository.AudioRepository
 import com.example.tunar.domain.repository.DetectionConfigRepository
+import com.example.tunar.domain.repository.ReferenceTonePlayer
 import com.example.tunar.domain.repository.TuningProfileRepository
 import com.example.tunar.domain.usecase.AnalyzePitchUseCase
 import com.example.tunar.domain.usecase.DeleteProfileUseCase
@@ -56,6 +58,10 @@ object AppModule {
     @Singleton
     fun provideAudioRepository(@ApplicationContext context: Context): AudioRepository =
         AudioRepositoryImpl(MicrophoneDataSource(context))
+
+    @Provides
+    @Singleton
+    fun provideReferenceTonePlayer(): ReferenceTonePlayer = AudioTrackTonePlayer()
 
     @Provides
     @Singleton

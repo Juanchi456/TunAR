@@ -19,6 +19,17 @@ interface AudioRepository {
 }
 
 /**
+ * Tono de referencia: suena como una cuerda pulsada en la frecuencia pedida, como guía de oído.
+ */
+interface ReferenceTonePlayer {
+    /**
+     * Reproduce el tono y suspende hasta que termina de sonar. Cancelar la corrutina lo corta.
+     * Si el dispositivo no puede reproducir audio, vuelve sin sonar.
+     */
+    suspend fun play(frequencyHz: Double)
+}
+
+/**
  * Perfiles de afinación (RF04).
  *
  * Hay tres tipos: los presets incluidos (fijos, de solo lectura), los perfiles que guarda

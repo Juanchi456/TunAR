@@ -1,6 +1,7 @@
 package com.example.tunar.presentation.tuner
 
 import com.example.tunar.domain.model.BuiltInPresets
+import com.example.tunar.domain.model.Pitch
 import com.example.tunar.domain.model.TunerReading
 import com.example.tunar.domain.model.TuningProfile
 
@@ -26,6 +27,17 @@ sealed interface TunerDisplay {
     data class OutOfRange(val frequencyHz: Double) : TunerDisplay
 
     data class Reading(val reading: TunerReading.Detected) : TunerDisplay
+
+    /**
+     * Suena el tono de referencia de una cuerda. Mientras tanto no se muestran lecturas: el
+     * micrófono escucha el propio tono y lo daría por afinado.
+     */
+    data class PlayingReference(
+        val stringIndex: Int,
+        val pitch: Pitch,
+        val targetOffsetCents: Double,
+        val frequencyHz: Double,
+    ) : TunerDisplay
 
     /** El micrófono falló (ocupado, no disponible): mensaje + "Reintentar". */
     data class Error(val message: String) : TunerDisplay
@@ -60,6 +72,8 @@ data class TunerUiState(
     val matchingPreset: TuningProfile? = BuiltInPresets.STANDARD,
     val display: TunerDisplay = TunerDisplay.NeedsPermission,
     val lockedStringIndex: Int? = null,
+    /** Cuerdas que ya quedaron afinadas en esta visita a la pantalla (se marcan en verde). */
+    val tunedStringIndices: Set<Int> = emptySet(),
     val isEditing: Boolean = false,
     /** Cuerda cuya nota se está eligiendo en el selector (modo edición). */
     val pickerStringIndex: Int? = null,

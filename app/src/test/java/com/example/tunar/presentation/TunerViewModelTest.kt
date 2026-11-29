@@ -23,7 +23,11 @@ import com.example.tunar.presentation.tuner.SaveNameError
 import com.example.tunar.presentation.tuner.TunerMessage
 import com.example.tunar.presentation.tuner.TunerMode
 import com.example.tunar.presentation.tuner.TunerViewModel
+import com.example.tunar.domain.repository.ReferenceTonePlayer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -54,7 +58,28 @@ class TunerViewModelTest {
             SampleRateMeasurement(nominalRate, nominalRate.toDouble(), durationMillis, "fake")
     }
 
+    /** Reproductor falso: anota cada tono y suena hasta que el test lo termina con [finish]. */
+    private class FakeTonePlayer : ReferenceTonePlayer {
+        val played = mutableListOf<Double>()
+        var cancelled = 0
+        private var current: CompletableDeferred<Unit>? = null
+
+        override suspend fun play(frequencyHz: Double) {
+            played += frequencyHz
+            val done = CompletableDeferred<Unit>().also { current = it }
+            try {
+                done.await()
+            } catch (e: CancellationException) {
+                cancelled++
+                throw e
+            }
+        }
+
+        fun finish() = current?.complete(Unit)
+    }
+
     private val dispatcher = UnconfinedTestDispatcher()
+    private lateinit var tone: FakeTonePlayer
     private lateinit var audio: FakeAudio
     private lateinit var profiles: InMemoryTuningProfileRepository
     private var ids = 0
@@ -63,6 +88,7 @@ class TunerViewModelTest {
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         audio = FakeAudio()
+        tone = FakeTonePlayer()
         profiles = InMemoryTuningProfileRepository()
     }
 
@@ -77,9 +103,115 @@ class TunerViewModelTest {
         saveProfile = SaveProfileUseCase(profiles) { "id-" + (++ids) },
         profileRepository = profiles,
         detectionConfigRepository = InMemoryDetectionConfigRepository(),
+        tonePlayer = tone,
     )
 
     private fun pitched(hz: Double) = PitchSample(hz, 0.95, -20.0, 0L, 0L)
+
+    /** Una ventana con altura capturada a los [atMillis] ms. */
+    private fun pitchedAt(hz: Double, atMillis: Long) = PitchSample(hz, 0.95, -20.0, atMillis * 1_000_000L, 0L)
+
+    /** Lecturas cada 23 ms durante [millis] ms, a partir de [fromMillis]. */
+    private suspend fun playFor(hz: Double, fromMillis: Long, millis: Long) {
+        var t = fromMillis
+        while (t <= fromMillis + millis) {
+            audio.samples.emit(pitchedAt(hz, t))
+            t += 23
+        }
+    }
+
+    @Test
+    fun `fijar una cuerda hace sonar su referencia y mientras suena no se leen ni marcan cuerdas`() = runTest(dispatcher) {
+        val basic = viewModel(TunerMode.BASIC)
+        backgroundScope.launch { basic.uiState.collect {} }
+        basic.onPermissionResult(MicPermission.GRANTED)
+        val e2 = TuningMath.frequencyOf(Pitch(NoteName.E, 2), 440.0)
+
+        basic.onStringTapped(0)
+        assertEquals(listOf(e2), tone.played)
+        assertEquals(0, basic.uiState.value.lockedStringIndex)
+        // Todavía sin lecturas el micrófono está abriendo: ese aviso tiene prioridad.
+        assertEquals(TunerDisplay.Starting, basic.uiState.value.display)
+
+        // El micrófono escucha el propio tono: no se muestra como lectura ni marca la cuerda.
+        playFor(e2, fromMillis = 0, millis = 1_000)
+        val playing = basic.uiState.value.display as TunerDisplay.PlayingReference
+        assertEquals(0, playing.stringIndex)
+        assertEquals(e2, playing.frequencyHz, 1e-9)
+        assertEquals(emptySet<Int>(), basic.uiState.value.tunedStringIndices)
+
+        // Al terminar quedan unos instantes sin lecturas y después vuelve a afinar.
+        tone.finish()
+        playFor(e2, fromMillis = 1_023, millis = 100)
+        assertEquals(TunerDisplay.Listening, basic.uiState.value.display)
+        advanceTimeBy(300)
+        playFor(e2, fromMillis = 1_200, millis = 100)
+        assertTrue(basic.uiState.value.display is TunerDisplay.Reading)
+    }
+
+    @Test
+    fun `tocar la cuerda fijada la libera y corta el tono, y en edicion no suena`() = runTest(dispatcher) {
+        val pro = viewModel(TunerMode.PRO)
+        backgroundScope.launch { pro.uiState.collect {} }
+        pro.onPermissionResult(MicPermission.GRANTED)
+        playFor(110.0, fromMillis = 0, millis = 50)
+
+        pro.onStringTapped(1)
+        pro.onStringTapped(2) // otra cuerda: reemplaza el tono
+        assertEquals(1, tone.cancelled)
+        assertEquals(2, (pro.uiState.value.display as TunerDisplay.PlayingReference).stringIndex)
+
+        pro.onStringTapped(2)
+        assertEquals(2, tone.cancelled)
+        assertEquals(null, pro.uiState.value.lockedStringIndex)
+        assertEquals(TunerDisplay.Listening, pro.uiState.value.display)
+        advanceTimeBy(300)
+
+        pro.onToggleEditing()
+        pro.onStringTapped(4)
+        assertEquals(4, pro.uiState.value.pickerStringIndex)
+        assertEquals(2, tone.played.size)
+
+        // Salir de la pantalla corta el tono.
+        pro.onToggleEditing()
+        pro.onStringTapped(5)
+        pro.onScreenLeft()
+        assertEquals(3, tone.cancelled)
+    }
+
+    @Test
+    fun `una cuerda afinada medio segundo queda marcada hasta salir de la pantalla`()= runTest(dispatcher) {
+        val pro = viewModel(TunerMode.PRO)
+        backgroundScope.launch { pro.uiState.collect {} }
+        pro.onPermissionResult(MicPermission.GRANTED)
+        val e2 = TuningMath.frequencyOf(Pitch(NoteName.E, 2), 440.0)
+        val a2 = TuningMath.frequencyOf(Pitch(NoteName.A, 2), 440.0)
+
+        playFor(e2, fromMillis = 0, millis = 300)
+        assertEquals(emptySet<Int>(), pro.uiState.value.tunedStringIndices)
+        playFor(e2, fromMillis = 322, millis = 300)
+        assertEquals(setOf(0), pro.uiState.value.tunedStringIndices)
+
+        // Desafinarla no la desmarca; afinar otra la suma.
+        playFor(TuningMath.applyCents(e2, -30.0), fromMillis = 700, millis = 300)
+        playFor(a2, fromMillis = 1_100, millis = 600)
+        assertEquals(setOf(0, 1), pro.uiState.value.tunedStringIndices)
+
+        // Fijar otra cuerda o abrir la edición no borra las marcas.
+        pro.onStringTapped(3)
+        pro.onToggleEditing()
+        pro.onToggleEditing()
+        assertEquals(setOf(0, 1), pro.uiState.value.tunedStringIndices)
+
+        // Si cambia el objetivo de la sexta cuerda (Drop D), deja de mostrarse afinada.
+        pro.onPresetSelected(BuiltInPresets.DROP_D)
+        assertEquals(setOf(1), pro.uiState.value.tunedStringIndices)
+
+        pro.onScreenLeft()
+        assertEquals(emptySet<Int>(), pro.uiState.value.tunedStringIndices)
+        pro.onPresetSelected(BuiltInPresets.STANDARD)
+        assertEquals(emptySet<Int>(), pro.uiState.value.tunedStringIndices)
+    }
 
     @Test
     fun `sin permiso no abre el microfono y al concederlo muestra la lectura`() = runTest(dispatcher) {
@@ -211,6 +343,9 @@ class TunerViewModelTest {
         backgroundScope.launch { vm.uiState.collect {} }
         vm.onPermissionResult(MicPermission.GRANTED)
         vm.onStringTapped(1) // A2
+        // Se espera a que termine el tono de referencia: mientras suena no hay lecturas.
+        tone.finish()
+        advanceTimeBy(300)
         val e2 = TuningMath.frequencyOf(Pitch(NoteName.E, 2), 440.0)
         repeat(2) { audio.samples.emit(pitched(e2)) }
         val reading = (vm.uiState.value.display as TunerDisplay.Reading).reading

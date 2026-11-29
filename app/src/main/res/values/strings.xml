@@ -30,13 +30,16 @@
     <string name="target_line">Cuerda %1$d · objetivo %2$s (%3$s Hz)</string>
     <string name="cents_value">%1$s ¢</string>
     <string name="detected_hz">%1$s Hz</string>
+    <string name="tone_playing">Escuchá la nota de referencia</string>
+    <string name="tone_line">Cuerda %1$d · %2$s (%3$s Hz)</string>
     <string name="meter_description">Desvío %1$s céntimos. %2$s</string>
 
     <!-- Cuerdas -->
-    <string name="string_description">Cuerda %1$d, %2$s. Tocar para fijarla</string>
+    <string name="string_description">Cuerda %1$d, %2$s. Tocar para fijarla y escuchar su nota</string>
     <string name="string_locked_description">Cuerda %1$d, %2$s, fijada. Tocar para liberarla</string>
+    <string name="string_tuned_state">Afinada</string>
     <string name="string_edit_description">Cuerda %1$d, %2$s. Tocar para cambiar la nota</string>
-    <string name="hint_auto">Detecta la cuerda automáticamente. Tocá una para fijarla.</string>
+    <string name="hint_auto">Detecta la cuerda automáticamente. Tocá una para fijarla y escuchar su nota.</string>
     <string name="hint_locked">Cuerda fijada. Tocala de nuevo para volver al modo automático.</string>
     <string name="hint_editing">Tocá una cuerda para cambiar su nota o su ajuste fino.</string>
     <string name="string_with_offset">%1$s %2$s ¢</string>
