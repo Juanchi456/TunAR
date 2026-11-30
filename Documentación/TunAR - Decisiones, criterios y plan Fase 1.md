@@ -1,6 +1,6 @@
 # TunAR – Decisiones, criterios de calidad y plan de la Fase 1
 
-Última actualización: 2026-11-28
+Última actualización: 2026-11-30
 
 ## 1. Resumen de la devolución del docente y su estado
 
@@ -16,7 +16,7 @@ Nota: la última observación de la devolución parece quedar cortada («Sin una
 
 ## 2. Decisiones de alcance
 
-**Fase 1 (esta entrega):** afinador funcional y calibrado, interfaz completa (Modo Básico y Modo Pro) y presets fijos o en memoria (Standard, Drop D, Open D). Se prueba la UI en el emulador y el afinador en un teléfono físico.
+**Fase 1 (esta entrega):** afinador funcional y calibrado, interfaz completa (Modo Básico, reemplazado el 30/11 por el cromático, y Modo Pro) y presets fijos o en memoria (Standard, Drop D, Open D). Se prueba la UI en el emulador y el afinador en un teléfono físico.
 
 **Fase 1b:** persistencia local con Room (RF04) y código de perfil para compartir (exportar un perfil a un código y crear uno nuevo desde él). Implementado el 28/11:
 - El código para compartir es un requisito propio, **RF05 — Compartir e importar perfiles**: el usuario genera un código de texto de un perfil guardado y lo envía por cualquier app; quien lo recibe lo pega en TunAR y obtiene un perfil nuevo. Criterio de aceptación: importar el código devuelve un perfil idéntico al exportado (nombre, cuerdas, ajustes, referencia, sistema y tónica), sin conexión; un código incompleto o mal copiado se rechaza con un mensaje y no crea nada. La consigna pide entre 3 y 4 requisitos; se decidió igual tener cinco porque el RF05 completa el valor comunitario de la propuesta.
@@ -33,6 +33,21 @@ Nota: la última observación de la devolución parece quedar cortada («Sin una
 - Ajuste manual por cuerda de −50 a +50 ¢ con resolución de 0,1 ¢, que se suma al desvío del sistema.
 - Ejemplo para la demo: Open D en entonación justa deja el F#3 13,7 ¢ más grave y las A 2 ¢ más agudas.
 - Limitación: con la tolerancia de afinado de ±5 ¢, los desvíos de ±2 ¢ (quintas y cuartas) no cambian el estado «afinado». Se revisa con las mediciones con instrumento real.
+
+**Afinador cromático en lugar del Modo Básico (30/11):**
+- El Modo Básico ya no usa la afinación estándar de guitarra: es un afinador cromático. Muestra la nota temperada más cercana a lo que suena y su desvío en céntimos, sin cuerdas ni perfiles. Rango B0–E5 y tolerancia de ±5 ¢, como el Modo Pro.
+- La referencia del La4 se ajusta en la misma pantalla, de 400 a 480 Hz de a 1 Hz, y es independiente de la del perfil del Modo Pro. Se guarda con DataStore (ver sección 4).
+- La barra inferior pasa a ser Cromático / Pro y la app arranca en el cromático.
+- Cambia RF03. Texto propuesto para el documento de la preentrega:
+
+  > **RF03 - Alternar entre modos (Cromático / Pro)**
+  > - **Descripción:** El usuario podrá cambiar entre un "Modo Cromático" y un "Modo Pro". El Modo Cromático muestra la nota más cercana a la que suena, con una frecuencia de referencia ajustable, sin cuerdas ni perfiles. El Modo Pro afina contra las cuerdas de un esquema personalizado.
+  > - **Usuario involucrado:** Músico / Luthier.
+  > - **Criterio de aceptación:** Al seleccionar el Modo Cromático, la aplicación debe mostrar la nota temperada más cercana al sonido y su desvío en céntimos, sin botones de edición de cuerdas, y conservar la referencia elegida al cerrarse. Al volver al Modo Pro, debe restaurar el último esquema personalizado utilizado.
+
+  También cambian, en el mismo documento, «modo de afinación estándar» en el alcance (sección 8), los «modos escalables (básico y pro)» de la sección 7 y la barra «Basic / Pro» del flujo de pantallas (sección 12).
+
+**Fijar una cuerda en el Modo Pro (30/11):** tocar una cuerda la fija y hace sonar su nota de referencia; tocarla otra vez repite el tono en lugar de liberarla. Para volver a la detección automática hay un botón siempre visible en la barra superior, marcado mientras la cuerda se detecta sola.
 
 **Fase 2 (planificada):** otros temperamentos de 12 notas (por ejemplo mesotónico o Werckmeister), que serían tablas nuevas.
 
@@ -62,6 +77,7 @@ Los umbrales son propuestas, a ratificar tras la primera ronda de mediciones.
 ## 4. Consideraciones técnicas de la detección
 - TarsosDSP ofrece YIN, FastYin y MPM. Se comparan los tres en el banco de calibración antes de elegir. **Elegido (28/11): FastYin**, con la misma precisión que YIN en el teléfono y la mitad del tiempo de proceso; MPM se descarta porque no detecta las notas graves.
 - La configuración de detección (resultado de la calibración) se guarda con Preferences DataStore: son pocos valores de configuración del dispositivo, no datos estructurados, y no viajan con los perfiles. Por la misma razón quedan fuera del respaldo de Android y de la transferencia a un teléfono nuevo; los perfiles sí se respaldan.
+- La referencia del afinador cromático también se guarda con DataStore, pero en otro archivo (`user_preferences`): es una preferencia del usuario y no depende del teléfono, así que sí entra en el respaldo.
 - YIN mide períodos hasta la mitad del buffer: para B0 a 44,1 kHz hace falta un buffer de al menos 4096 muestras (~93 ms). Cálculo propio, a confirmar.
 - La tasa de muestreo real puede diferir de la nominal, lo que genera un error constante en céntimos. La calibración mide y corrige ese factor.
 - Para Android, TarsosDSP se incorpora como JAR en `/app/libs/`; resolver en el paso 1.
@@ -71,7 +87,7 @@ Los umbrales son propuestas, a ratificar tras la primera ronda de mediciones.
 2. **Dominio con tests unitarios:** nota, octava y céntimos con referencia configurable; modelos `TuningProfile`, `StringConfig` y `PitchResult`.
 3. **Afinador y calibración:** permiso de micrófono, `AudioRecord` y detección en memoria sin guardar audio. Medir la tasa de muestreo real, barrer buffer, umbral y algoritmo, y elegir la configuración que cumpla los criterios.
 4. **Interfaz en el emulador:** pantalla de afinación con estados (sin permiso, sin señal, afinado, desafinado, fuera de rango), selector de presets fijos, barra inferior Básico/Pro y edición de cuerdas en el Modo Pro (cambio de nota y octava, agregar o quitar cuerdas de 4 a 8).
-5. **Cierre:** informe de pruebas con las mediciones; actualizar el documento (alcance por fases, RF05, nota de proyecto individual, diagrama de arquitectura visual, título de sección 15 duplicado) y el README.
+5. **Cierre:** informe de pruebas con las mediciones; actualizar el documento (alcance por fases, RF03 por el cromático, RF05, nota de proyecto individual, diagrama de arquitectura visual, título de sección 15 duplicado) y el README.
 
 ## 6. Pendiente
 - Confirmar o ajustar los umbrales de la sección 3 tras la primera medición.

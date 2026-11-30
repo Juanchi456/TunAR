@@ -196,7 +196,7 @@ Datos completos en `Pruebas/Mediciones en dispositivo.md` (20 lecturas, Samsung 
 6. Informe de pruebas a partir de las mediciones, solo cuando el usuario lo pida.
 7. Documento de la preentrega:
    - agregar RF05 como requisito propio;
-   - **reescribir RF03** y su criterio de aceptación: el Modo Básico ya no es «afinación estándar»; es un afinador cromático con referencia ajustable. Barra Cromático/Pro;
+   - **reescribir RF03** y su criterio de aceptación: el Modo Básico ya no es «afinación estándar»; es un afinador cromático con referencia ajustable. Hay un texto propuesto en `TunAR - Decisiones, criterios y plan Fase 1.md` (sección 2). También cambian «modo de afinación estándar» (sección 8), «modos escalables (básico y pro)» (sección 7) y la barra «Basic / Pro» (sección 12);
    - corregir «compartir perfiles a través de la red» en fuera de alcance y en Offline First (el código se comparte como texto por otras apps, sin servidor);
    - corregir «temperamentos históricos» para la justa y la pitagórica, que no son temperamentos;
    - RF02: la referencia es una sola por perfil;
@@ -205,6 +205,7 @@ Datos completos en `Pruebas/Mediciones en dispositivo.md` (20 lecturas, Samsung 
    - alcance por fases, nota de proyecto individual, diagrama de arquitectura visual y título de la sección 15 duplicado.
 8. README:
    - tiene capturas de ejemplo;
+   - ya describe los modos Cromático y Pro (30/11);
    - falta mencionar Hilt, DataStore, el código para compartir, cómo correr los tests y las limitaciones conocidas.
 9. Rediseño en Figma, que hace el usuario: flujo de afinación y sus estados de error, más las pantallas nuevas y sus estados (lista vacía, error al importar, confirmar reemplazo y borrado).
 10. PR de `fase-1` hacia `main`.

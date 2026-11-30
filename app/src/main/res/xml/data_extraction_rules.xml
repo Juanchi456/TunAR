@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
    Respaldo en la nube y transferencia a un teléfono nuevo (Android 12 o posterior).
-   Viajan los perfiles (base de Room). La configuración de detección no: es la calibración
+   Viajan los perfiles (base de Room) y las preferencias del usuario (datastore/user_preferences,
+   con la referencia del afinador cromático). La configuración de detección no: es la calibración
    de este teléfono y en otro equipo daría lecturas corridas. El teléfono nuevo arranca con
    los valores por defecto hasta que se calibre.
 -->

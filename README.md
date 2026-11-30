@@ -12,7 +12,7 @@
 ## ✨ Funcionalidades Principales
 
 *   🎙️ **Análisis DSP en tiempo real:** Captura de audio de alta precisión mediante el micrófono del dispositivo, calculando la frecuencia fundamental (Hz) y la desviación en céntimos sin latencia perceptible.
-*   🎛️ **Modos Escalares (Básico y Pro):** Interfaz simplificada para la afinación estándar (Ej: Guitarra E Standard 440Hz) y un modo avanzado para luthiers y músicos experimentados.
+*   🎛️ **Modos Cromático y Pro:** El modo Cromático muestra la nota más cercana a la que suena, con la referencia del La4 ajustable (400–480 Hz). El modo Pro afina contra las cuerdas de un perfil personalizado: al tocar una cuerda se fija y suena su nota de referencia, y un botón de la barra superior vuelve a la detección automática.
 *   ⚙️ **Perfiles Altamente Personalizables:** Configuración libre de la cantidad de cuerdas (4 a 8), la nota, la octava y la frecuencia de referencia (ej. 432Hz) para cada instrumento.
 *   💾 **Estrategia Offline First:** Todo el procesamiento matemático y la persistencia de los presets del usuario se realizan de manera 100% local. No requiere conexión a internet para funcionar.
 
@@ -21,9 +21,9 @@
 ## 📱 Capturas de Pantalla
 
 En desarrollo...
-| Modo Básico | Modo Pro (Edición) | Lista de Presets |
+| Modo Cromático | Modo Pro (Edición) | Lista de Presets |
 | :---: | :---: | :---: |
-| <img src="https://via.placeholder.com/250x500.png?text=Pantalla+Basico" width="200"/> | <img src="https://via.placeholder.com/250x500.png?text=Pantalla+Pro" width="200"/> | <img src="https://via.placeholder.com/250x500.png?text=Pantalla+Presets" width="200"/> |
+| <img src="https://via.placeholder.com/250x500.png?text=Pantalla+Cromatico" width="200"/> | <img src="https://via.placeholder.com/250x500.png?text=Pantalla+Pro" width="200"/> | <img src="https://via.placeholder.com/250x500.png?text=Pantalla+Presets" width="200"/> |
 
 ---
 

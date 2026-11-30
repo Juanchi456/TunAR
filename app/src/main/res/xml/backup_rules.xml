@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
    Respaldo automático en Android 11 o anterior (en 12 o posterior rige data_extraction_rules.xml).
-   Se respaldan los perfiles (base de Room). La configuración de detección queda afuera:
-   es la calibración de este teléfono (micrófono, corrección de la tasa de muestreo) y en
-   otro equipo daría lecturas corridas.
+   Se respaldan los perfiles (base de Room) y las preferencias del usuario
+   (datastore/user_preferences, con la referencia del afinador cromático). La configuración de
+   detección queda afuera: es la calibración de este teléfono (micrófono, corrección de la tasa
+   de muestreo) y en otro equipo daría lecturas corridas.
 -->
 <full-backup-content>
     <exclude domain="file" path="datastore/detection_config.preferences_pb" />
