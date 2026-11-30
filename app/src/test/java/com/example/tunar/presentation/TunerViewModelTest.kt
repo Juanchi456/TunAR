@@ -8,6 +8,8 @@ import com.example.tunar.domain.model.DetectionConfig
 import com.example.tunar.domain.model.NoteName
 import com.example.tunar.domain.model.Pitch
 import com.example.tunar.domain.model.PitchSample
+import com.example.tunar.domain.model.ProfileStorageException
+import com.example.tunar.domain.model.TuningProfile
 import com.example.tunar.domain.model.SampleRateMeasurement
 import com.example.tunar.domain.model.TuningStatus
 import com.example.tunar.domain.model.TuningSystem
@@ -23,6 +25,7 @@ import com.example.tunar.presentation.tuner.SaveNameError
 import com.example.tunar.presentation.tuner.TunerMessage
 import com.example.tunar.presentation.tuner.TunerViewModel
 import com.example.tunar.domain.repository.ReferenceTonePlayer
+import com.example.tunar.domain.repository.TuningProfileRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +33,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -38,6 +42,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -49,7 +54,9 @@ class TunerViewModelTest {
     private class FakeAudio : AudioRepository {
         val samples = MutableSharedFlow<PitchSample>()
         var failWith: Throwable? = null
+        var opened = 0
         override fun pitchSamples(config: DetectionConfig): Flow<PitchSample> = flow {
+            opened++
             failWith?.let { throw it }
             samples.collect { emit(it) }
         }
@@ -77,6 +84,31 @@ class TunerViewModelTest {
         fun finish() = current?.complete(Unit)
     }
 
+    /** Perfiles en memoria que pueden fallar como si el sistema no dejara abrir la base. */
+    private class FlakyProfiles(
+        private val real: InMemoryTuningProfileRepository = InMemoryTuningProfileRepository(),
+    ) : TuningProfileRepository by real {
+        var failReads = false
+        var failWrites = false
+
+        private fun error() = ProfileStorageException(IllegalStateException("SQLITE_CANTOPEN"))
+
+        override fun observeActiveProProfile(): Flow<TuningProfile> = flow {
+            if (failReads) throw error()
+            emitAll(real.observeActiveProProfile())
+        }
+
+        override fun observeSavedProfiles(): Flow<List<TuningProfile>> = flow {
+            if (failReads) throw error()
+            emitAll(real.observeSavedProfiles())
+        }
+
+        override suspend fun setActiveProProfile(profile: TuningProfile) {
+            if (failWrites) throw error()
+            real.setActiveProProfile(profile)
+        }
+    }
+
     private val dispatcher = UnconfinedTestDispatcher()
     private lateinit var tone: FakeTonePlayer
     private lateinit var audio: FakeAudio
@@ -94,12 +126,12 @@ class TunerViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = TunerViewModel(
+    private fun viewModel(repository: TuningProfileRepository = profiles) = TunerViewModel(
         observePitch = ObservePitchUseCase(audio),
         analyzePitch = AnalyzePitchUseCase(),
-        editProProfile = EditProProfileUseCase(profiles),
-        saveProfile = SaveProfileUseCase(profiles) { "id-" + (++ids) },
-        profileRepository = profiles,
+        editProProfile = EditProProfileUseCase(repository),
+        saveProfile = SaveProfileUseCase(repository) { "id-" + (++ids) },
+        profileRepository = repository,
         detectionConfigRepository = InMemoryDetectionConfigRepository(),
         tonePlayer = tone,
     )
@@ -360,5 +392,53 @@ class TunerViewModelTest {
         val reading = (vm.uiState.value.display as TunerDisplay.Reading).reading
         assertEquals(1, reading.targetStringIndex)
         assertEquals(-500.0, reading.centsFromTarget, 1e-6)
+    }
+
+    @Test
+    fun `si no se pueden leer los perfiles muestra el error sin abrir el microfono y reintentar lo resuelve`() =
+        runTest(dispatcher) {
+            val flaky = FlakyProfiles().apply { failReads = true }
+            val pro = viewModel(flaky)
+            backgroundScope.launch { pro.uiState.collect {} }
+            pro.onPermissionResult(MicPermission.GRANTED)
+
+            assertTrue(pro.uiState.value.storageUnavailable)
+            assertEquals(0, audio.opened)
+
+            flaky.failReads = false
+            pro.onStorageRetry()
+
+            assertFalse(pro.uiState.value.storageUnavailable)
+            assertEquals(BuiltInPresets.STANDARD, pro.uiState.value.profile)
+            assertEquals(1, audio.opened)
+        }
+
+    @Test
+    fun `un cambio que no se puede guardar se avisa sin cerrar la app`() = runTest(dispatcher) {
+        val flaky = FlakyProfiles()
+        val pro = viewModel(flaky)
+        backgroundScope.launch { pro.uiState.collect {} }
+        flaky.failWrites = true
+
+        pro.onAddString()
+        assertEquals(TunerMessage.StorageError, pro.uiState.value.message)
+        assertEquals(6, pro.uiState.value.profile.strings.size)
+
+        pro.onMessageShown()
+        pro.onPresetSelected(BuiltInPresets.ALL.last())
+        assertEquals(TunerMessage.StorageError, pro.uiState.value.message)
+    }
+
+    @Test
+    fun `editar el perfil no vuelve a abrir el microfono`() = runTest(dispatcher) {
+        val pro = viewModel()
+        backgroundScope.launch { pro.uiState.collect {} }
+        pro.onPermissionResult(MicPermission.GRANTED)
+
+        pro.onAddString()
+        pro.onRemoveString()
+
+        assertEquals(6, pro.uiState.value.profile.strings.size)
+        assertEquals(1, audio.opened)
     }
 }

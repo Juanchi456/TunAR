@@ -276,8 +276,9 @@ private fun IdleReading(icon: ImageVector, text: String) {
     }
 }
 
+/** Aviso con ícono, título, explicación y una acción. Se ubica dentro de una columna centrada. */
 @Composable
-private fun StateMessage(
+internal fun StateMessage(
     icon: ImageVector,
     title: String,
     body: String,

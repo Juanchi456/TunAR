@@ -1,5 +1,6 @@
 package com.example.tunar.data.repository
 
+import android.database.sqlite.SQLiteException
 import com.example.tunar.data.local.ProfileDao
 import com.example.tunar.data.local.ProfileWithStrings
 import com.example.tunar.data.local.ProfileEntity.Companion.WORKING_PROFILE_ID
@@ -7,9 +8,11 @@ import com.example.tunar.data.local.toDomain
 import com.example.tunar.data.local.toEntity
 import com.example.tunar.data.local.toStringEntities
 import com.example.tunar.domain.model.BuiltInPresets
+import com.example.tunar.domain.model.ProfileStorageException
 import com.example.tunar.domain.model.TuningProfile
 import com.example.tunar.domain.repository.TuningProfileRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -20,6 +23,9 @@ import kotlinx.coroutines.flow.map
  * El perfil de trabajo se guarda en la fila [WORKING_PROFILE_ID] con el nombre del perfil del que
  * se cargó (sirve para proponerlo al guardar). Si todavía no hay ninguno (primer uso) se usa la
  * afinación estándar.
+ *
+ * Los errores de SQLite (por ejemplo, que el sistema no deje crear o abrir la base) se entregan
+ * como [ProfileStorageException], tanto en los flujos como en las operaciones.
  */
 class RoomTuningProfileRepository(
     private val dao: ProfileDao,
@@ -29,31 +35,42 @@ class RoomTuningProfileRepository(
     override val builtInPresets: List<TuningProfile> = BuiltInPresets.ALL
 
     override fun observeSavedProfiles(): Flow<List<TuningProfile>> =
-        dao.observeSaved().map { rows -> rows.map { it.toDomain() } }.distinctUntilChanged()
+        dao.observeSaved().map { rows -> rows.map { it.toDomain() } }.distinctUntilChanged().storageErrors()
 
-    override suspend fun findSavedByName(name: String): TuningProfile? = dao.findSavedByName(name)?.toDomain()
+    override suspend fun findSavedByName(name: String): TuningProfile? = storage { dao.findSavedByName(name)?.toDomain() }
 
     override suspend fun saveProfile(profile: TuningProfile) {
         require(profile.id != WORKING_PROFILE_ID && profile.id.isNotBlank()) { "Id de perfil inválido" }
-        dao.save(profile.toEntity(), profile.toStringEntities(), clock())
+        storage { dao.save(profile.toEntity(), profile.toStringEntities(), clock()) }
     }
 
     override suspend fun deleteProfile(id: String) {
-        if (id != WORKING_PROFILE_ID) dao.delete(id)
+        if (id != WORKING_PROFILE_ID) storage { dao.delete(id) }
     }
 
     override fun observeActiveProProfile(): Flow<TuningProfile> =
-        dao.observeById(WORKING_PROFILE_ID).map { it.toWorkingProfile() }.distinctUntilChanged()
+        dao.observeById(WORKING_PROFILE_ID).map { it.toWorkingProfile() }.distinctUntilChanged().storageErrors()
 
-    override suspend fun getActiveProProfile(): TuningProfile = dao.getById(WORKING_PROFILE_ID).toWorkingProfile()
+    override suspend fun getActiveProProfile(): TuningProfile = storage { dao.getById(WORKING_PROFILE_ID).toWorkingProfile() }
 
-    override suspend fun setActiveProProfile(profile: TuningProfile) =
+    override suspend fun setActiveProProfile(profile: TuningProfile) = storage {
         dao.save(
             profile.toEntity(id = WORKING_PROFILE_ID),
             profile.toStringEntities(id = WORKING_PROFILE_ID),
             clock(),
         )
+    }
 
     private fun ProfileWithStrings?.toWorkingProfile(): TuningProfile =
         this?.toDomain() ?: BuiltInPresets.STANDARD
+
+    private fun <T> Flow<T>.storageErrors(): Flow<T> =
+        catch { throw if (it is SQLiteException) ProfileStorageException(it) else it }
+
+    private inline fun <T> storage(block: () -> T): T =
+        try {
+            block()
+        } catch (e: SQLiteException) {
+            throw ProfileStorageException(e)
+        }
 }

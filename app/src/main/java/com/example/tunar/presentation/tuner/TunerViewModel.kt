@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.tunar.domain.model.NoteName
 import com.example.tunar.domain.model.Pitch
+import com.example.tunar.domain.model.ProfileStorageException
 import com.example.tunar.domain.model.ProfileName
 import com.example.tunar.domain.model.TuningProfile
 import com.example.tunar.domain.model.TuningSystem
@@ -18,13 +19,21 @@ import com.example.tunar.domain.usecase.SaveProfileUseCase
 import com.example.tunar.presentation.common.MicPermission
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
@@ -44,7 +53,11 @@ import javax.inject.Inject
  * Tocar una cuerda la fija y hace sonar su tono de referencia ([ReferenceTonePlayer]); tocarla
  * otra vez repite el tono. [onAutoSelected] vuelve a la detección automática. Mientras suena el
  * tono, y un momento después, las lecturas se ignoran: el micrófono escucha el propio tono.
+ *
+ * Si no se puede acceder a los perfiles ([ProfileStorageException]), la pantalla muestra el error
+ * con «Reintentar» y el micrófono queda cerrado; un cambio que no se pudo guardar se avisa.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class TunerViewModel @Inject constructor(
     observePitch: ObservePitchUseCase,
@@ -67,6 +80,12 @@ class TunerViewModel @Inject constructor(
         data object Settling : Tone
     }
 
+    /** Perfiles que muestra la pantalla, o el aviso de que no se pudieron leer. */
+    private sealed interface Profiles {
+        data class Loaded(val active: TuningProfile, val saved: List<TuningProfile>) : Profiles
+        data object Unavailable : Profiles
+    }
+
     private data class LocalState(
         val locked: Int? = null,
         val tone: Tone = Tone.Idle,
@@ -79,6 +98,29 @@ class TunerViewModel @Inject constructor(
     private val mic = MicSession(observePitch, detectionConfigRepository.config)
     private val local = MutableStateFlow(LocalState())
 
+    /** Cada «Reintentar» después de un error del almacenamiento vuelve a leer los perfiles. */
+    private val storageRetry = MutableStateFlow(0)
+
+    private val profiles: Flow<Profiles> = storageRetry
+        .flatMapLatest {
+            combine(
+                // RF03: el perfil de trabajo se conserva al cambiar de pantalla y al reabrir la app.
+                profileRepository.observeActiveProProfile(),
+                profileRepository.observeSavedProfiles(),
+            ) { active, saved -> Profiles.Loaded(active, saved) as Profiles }
+                .catch { if (it is ProfileStorageException) emit(Profiles.Unavailable) else throw it }
+        }
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(), replay = 1)
+
+    /**
+     * El micrófono se abre solo con los perfiles disponibles. Depende de si lo están, no de cuál
+     * es el perfil: editar no reinicia la captura.
+     */
+    private val audio: Flow<MicState> = profiles
+        .map { it is Profiles.Loaded }
+        .distinctUntilChanged()
+        .flatMapLatest { available -> if (available) mic.state else flowOf(MicState.Starting) }
+
     /** Cuenta las salidas de la pantalla: cada cambio borra las cuerdas marcadas como afinadas. */
     private val screenVisit = MutableStateFlow(0)
     private val tunedStrings = TunedStringsTracker()
@@ -86,14 +128,13 @@ class TunerViewModel @Inject constructor(
     private var toneJob: Job? = null
 
     val uiState: StateFlow<TunerUiState> =
-        combine(
-            mic.state,
-            // RF03: el perfil de trabajo se conserva al cambiar de pantalla y al reabrir la app.
-            profileRepository.observeActiveProProfile(),
-            profileRepository.observeSavedProfiles(),
-            local,
-            screenVisit,
-        ) { audio, profile, saved, local, visit ->
+        combine(audio, profiles, local, screenVisit) { audio, profiles, local, visit ->
+            if (profiles !is Profiles.Loaded) {
+                tunedStrings.interrupt()
+                return@combine TunerUiState(storageUnavailable = true, message = local.message)
+            }
+            val profile = profiles.active
+            val saved = profiles.saved
             val locked = local.locked?.takeIf { it in profile.strings.indices }
             val presets = profileRepository.builtInPresets
             val reading = (audio as? MicState.Estimate)?.let { analyzePitch(it.estimate, profile, locked) }
@@ -155,6 +196,9 @@ class TunerViewModel @Inject constructor(
     fun onPermissionResult(result: MicPermission) = mic.onPermissionResult(result)
 
     fun onRetry() = mic.onRetry()
+
+    /** Vuelve a intentar leer los perfiles después de un error del almacenamiento. */
+    fun onStorageRetry() = storageRetry.update { it + 1 }
 
     // --- Cuerdas ---------------------------------------------------------------------------
 
@@ -237,7 +281,7 @@ class TunerViewModel @Inject constructor(
     fun onPresetSelected(preset: TuningProfile) {
         local.update { it.copy(locked = null) }
         stopTone()
-        viewModelScope.launch { editProProfile.load(preset) }
+        launchStorage { editProProfile.load(preset) }
     }
 
     fun onAddString() {
@@ -280,7 +324,7 @@ class TunerViewModel @Inject constructor(
     /** Valida y guarda; si el nombre ya existe, el diálogo pide confirmar el reemplazo. */
     fun onSaveConfirmed() {
         val dialog = local.value.saveDialog ?: return
-        viewModelScope.launch {
+        launchStorage {
             when (val result = saveProfile(dialog.name, replaceExisting = dialog.replacing != null)) {
                 is SaveProfileUseCase.Result.Saved -> local.update {
                     it.copy(saveDialog = null, message = TunerMessage.Saved(result.profile.name, result.replaced))
@@ -303,9 +347,17 @@ class TunerViewModel @Inject constructor(
     private fun updateDialog(change: (SaveDialogState) -> SaveDialogState) =
         local.update { s -> s.copy(saveDialog = s.saveDialog?.let(change)) }
 
-    private fun launchEdit(onFailure: TunerMessage, action: suspend () -> Result<TuningProfile>) {
+    private fun launchEdit(onFailure: TunerMessage, action: suspend () -> Result<TuningProfile>) =
+        launchStorage { action().onFailure { local.update { it.copy(message = onFailure) } } }
+
+    /** Lanza una operación que escribe perfiles; si el almacenamiento falla, lo avisa. */
+    private fun launchStorage(action: suspend () -> Unit) {
         viewModelScope.launch {
-            action().onFailure { local.update { it.copy(message = onFailure) } }
+            try {
+                action()
+            } catch (e: ProfileStorageException) {
+                local.update { it.copy(message = TunerMessage.StorageError) }
+            }
         }
     }
 

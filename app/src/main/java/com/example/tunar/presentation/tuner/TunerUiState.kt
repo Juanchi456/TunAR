@@ -51,6 +51,9 @@ sealed interface TunerMessage {
     data object MinStrings : TunerMessage
     data object InvalidReference : TunerMessage
     data object InvalidString : TunerMessage
+
+    /** No se pudo guardar el cambio en el almacenamiento de perfiles. */
+    data object StorageError : TunerMessage
     data class Saved(val name: String, val replaced: Boolean) : TunerMessage
 }
 
@@ -82,6 +85,11 @@ data class TunerUiState(
     val pickerStringIndex: Int? = null,
     val message: TunerMessage? = null,
     val saveDialog: SaveDialogState? = null,
+    /**
+     * No se pudieron leer los perfiles: la pantalla muestra el error con «Reintentar» en lugar
+     * del afinador, y el resto de los campos quedan en sus valores por defecto.
+     */
+    val storageUnavailable: Boolean = false,
 ) {
     /** Cuerda que se resalta: la que se está afinando según la lectura actual. */
     val activeStringIndex: Int?

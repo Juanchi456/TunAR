@@ -40,9 +40,14 @@ class EditProProfileUseCase(private val repository: TuningProfileRepository) {
     suspend fun setReference(referenceHz: Double): Result<TuningProfile> =
         edit { it.withReference(referenceHz) }
 
+    /**
+     * Devuelve un fallo solo si el cambio no respeta las reglas del perfil. Los errores del
+     * almacenamiento ([com.example.tunar.domain.model.ProfileStorageException]) se propagan.
+     */
     private suspend fun edit(change: (TuningProfile) -> TuningProfile): Result<TuningProfile> =
         mutex.withLock {
-            runCatching { change(repository.getActiveProProfile()) }
+            val current = repository.getActiveProProfile()
+            runCatching { change(current) }
                 .onSuccess { repository.setActiveProProfile(it) }
         }
 }

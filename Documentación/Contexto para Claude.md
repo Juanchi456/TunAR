@@ -106,8 +106,16 @@ Todos están implementados.
 - Al abrir la app, `CrashReportDialog` (raíz de `TunARApp`) ofrece «Compartir informe» (texto, máx. 60 000 caracteres) o «Descartar». Compartir no lo borra.
 - Verificado en el emulador con `adb shell am crash` y `run-as … kill -11`. No se sabe si EMUI deja leer el búfer `crash` a la app.
 
+**Errores del almacenamiento de perfiles (30/11):**
+- `RoomTuningProfileRepository` traduce `SQLiteException` a `ProfileStorageException` (dominio), en los flujos y en las operaciones.
+- Modo Pro: si no puede leer los perfiles muestra «No se pudieron cargar las afinaciones» con «Reintentar» y no abre el micrófono. Si un cambio no se puede guardar, lo avisa con un snackbar («No se pudo guardar el cambio.»).
+- El micrófono depende de si los perfiles están disponibles, no de cuál es el perfil: editar no reabre la captura.
+- `EditProProfileUseCase.edit` ya no convierte un error de la base en «cambio inválido».
+- Verificado en el emulador reemplazando `databases/` por un archivo (`SQLITE_CANTOPEN`), y «Reintentar» después de restaurarla.
+- Falta: **Mis perfiles** (`ProfilesViewModel`) todavía se cerraría ante el mismo error; hoy solo se llega desde el Pro.
+
 **Tests:**
-- 96 unitarios (63 + 14 del 29/11 + 10 del 30/11: `AnalyzeNoteUseCaseTest`, `ChromaticViewModelTest`, `ChromaticReferenceStoreTest` + 9 del informe de cierres: `CrashLogRepositoryTest`, `CrashReportViewModelTest`):
+- 99 unitarios (63 + 14 del 29/11 + 10 del 30/11: `AnalyzeNoteUseCaseTest`, `ChromaticViewModelTest`, `ChromaticReferenceStoreTest` + 9 del informe de cierres: `CrashLogRepositoryTest`, `CrashReportViewModelTest` + 3 de errores del almacenamiento en `TunerViewModelTest`):
   - dominio, sistemas de afinación, código para compartir y biblioteca de perfiles;
   - DataStore, sobre un archivo temporal real;
   - ViewModel con repositorio *fake*;
@@ -175,7 +183,7 @@ Datos completos en `Pruebas/Mediciones en dispositivo.md` (20 lecturas, Samsung 
 
 ## 6. Pendientes, en orden sugerido
 
-**Cierre en el Modo Pro en el Huawei Y9 Prime 2019 (30/11):** pasarle la APK con el informe de cierres, pedirle el informe y diagnosticar con el stack trace.
+**Cierre en el Modo Pro en el Huawei Y9 Prime 2019 (30/11):** el informe (Android 10, API 29, crash de las 15:59 con la APK anterior, leído del búfer `crash`) muestra `SQLiteCantOpenDatabaseException` (código 14 `SQLITE_CANTOPEN`, OS error 2 `ENOENT`) al abrir Room por primera vez (`TriggerBasedInvalidationTracker.syncTriggers`). Es la segunda sospecha, no el audio. `ENOENT` indica que falta la carpeta `databases/` o la de datos de la app; falta saber por qué (¿app movida a la tarjeta SD?, ¿datos borrados por el optimizador de EMUI?). El informe llegó cortado: pedir el completo, cuyo «log reciente» puede traer avisos `ContextImpl: Failed to ensure …`. Ya no se cierra (30/11, ver «Errores del almacenamiento»): falta pasarle la APK nueva y conocer la causa. Informe completo (17:05): tres cierres iguales (15:59:11, 15:59:29, 16:12:36), o sea que el error se repite cada vez que entra al Pro y no es algo de una sola vez. EMUI solo deja ver en el log los mensajes de nivel E (error), así que el aviso de `ContextImpl` (nivel W) sobre la carpeta no aparece; el resto son ruido de EMUI (`HwActivityThreadImpl`, `AwareLog`). La causa sigue sin saberse: hace falta un diagnóstico de las carpetas de la app (`dataDir`, `databases/`, `filesDir`, `sourceDir`) generado en el propio teléfono. Riesgo detectado: si la carpeta de datos no se puede escribir, `CrashLogRepository.clear()` (botón «Descartar») tira `FileNotFoundException` y cierra la app.
 
 **Pruebas en el teléfono (persistencia y RF05):**
 1. Correr los tests de Room en el teléfono para medir los tiempos reales (`ANDROID_SERIAL=R5CY845Q86T`, solo con su OK).

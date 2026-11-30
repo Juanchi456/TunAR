@@ -85,6 +85,9 @@
     <string name="msg_min_strings">El mínimo es 4 cuerdas.</string>
     <string name="msg_invalid_reference">La referencia debe estar entre 400 y 480 Hz.</string>
     <string name="msg_invalid_string">No se pudo aplicar el cambio: la nota debe estar entre B0 y E5 y el ajuste entre −50 y +50 céntimos.</string>
+    <string name="msg_storage_error">No se pudo guardar el cambio.</string>
+    <string name="storage_error_title">No se pudieron cargar las afinaciones</string>
+    <string name="storage_error_body">El teléfono no dejó abrir los perfiles guardados.</string>
 
     <!-- Perfiles guardados (RF04) -->
     <string name="preset_section_builtin">Incluidos</string>

@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.HdrAuto
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.outlined.HdrAuto
@@ -57,6 +58,7 @@ import com.example.tunar.presentation.common.rememberMicPermission
 import com.example.tunar.presentation.tuner.components.EditPanel
 import com.example.tunar.presentation.tuner.components.PresetSelector
 import com.example.tunar.presentation.tuner.components.StringEditorSheet
+import com.example.tunar.presentation.tuner.components.StateMessage
 import com.example.tunar.presentation.tuner.components.StringSelector
 import com.example.tunar.presentation.tuner.components.TunerPanel
 
@@ -85,6 +87,7 @@ fun TunerRoute(
             onRequestPermission = permission.request,
             onOpenSettings = permission.openSettings,
             onRetry = viewModel::onRetry,
+            onStorageRetry = viewModel::onStorageRetry,
             onStringTapped = viewModel::onStringTapped,
             onAutoSelected = viewModel::onAutoSelected,
             onToggleEditing = viewModel::onToggleEditing,
@@ -111,6 +114,7 @@ class TunerActions(
     val onRequestPermission: () -> Unit = {},
     val onOpenSettings: () -> Unit = {},
     val onRetry: () -> Unit = {},
+    val onStorageRetry: () -> Unit = {},
     val onStringTapped: (Int) -> Unit = {},
     val onAutoSelected: () -> Unit = {},
     val onToggleEditing: () -> Unit = {},
@@ -153,11 +157,13 @@ fun TunerScreen(state: TunerUiState, actions: TunerActions) {
                 actions = {
                     // Marcado mientras la cuerda se detecta sola; con una cuerda fijada, tocarlo la libera.
                     val auto = state.lockedStringIndex == null
-                    IconToggleButton(checked = auto, onCheckedChange = { if (it) actions.onAutoSelected() }) {
-                        Icon(
-                            if (auto) Icons.Filled.HdrAuto else Icons.Outlined.HdrAuto,
-                            stringResource(R.string.auto_detect),
-                        )
+                    if (!state.storageUnavailable) {
+                        IconToggleButton(checked = auto, onCheckedChange = { if (it) actions.onAutoSelected() }) {
+                            Icon(
+                                if (auto) Icons.Filled.HdrAuto else Icons.Outlined.HdrAuto,
+                                stringResource(R.string.auto_detect),
+                            )
+                        }
                     }
                     IconButton(onClick = actions.onOpenCalibration) {
                         Icon(Icons.Outlined.Science, stringResource(R.string.open_calibration))
@@ -166,6 +172,26 @@ fun TunerScreen(state: TunerUiState, actions: TunerActions) {
             )
         },
     ) { padding ->
+        if (state.storageUnavailable) {
+            Column(
+                modifier = Modifier
+                    .padding(padding)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                StateMessage(
+                    icon = Icons.Filled.ErrorOutline,
+                    title = stringResource(R.string.storage_error_title),
+                    body = stringResource(R.string.storage_error_body),
+                    action = stringResource(R.string.retry) to actions.onStorageRetry,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            }
+            return@Scaffold
+        }
         Column(
             modifier = Modifier
                 .padding(padding)
@@ -275,6 +301,7 @@ private fun messageFor(message: TunerMessage): String = when (message) {
     TunerMessage.MinStrings -> stringResource(R.string.msg_min_strings)
     TunerMessage.InvalidReference -> stringResource(R.string.msg_invalid_reference)
     TunerMessage.InvalidString -> stringResource(R.string.msg_invalid_string)
+    TunerMessage.StorageError -> stringResource(R.string.msg_storage_error)
     is TunerMessage.Saved ->
         stringResource(if (message.replaced) R.string.msg_profile_replaced else R.string.msg_profile_saved, message.name)
 }
