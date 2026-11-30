@@ -78,3 +78,15 @@ interface ChromaticReferenceRepository {
 
     suspend fun setReferenceA4Hz(referenceHz: Double)
 }
+
+/**
+ * Informes de cierres inesperados de la app. Solo se generan en las versiones de prueba (debug),
+ * para diagnosticar equipos a los que no hay acceso por USB.
+ */
+interface CrashReportRepository {
+    /** Informe del último cierre inesperado que todavía no se descartó, o `null` si no hay. */
+    suspend fun pendingReport(): String?
+
+    /** Descarta el informe pendiente: no se vuelve a ofrecer. */
+    suspend fun clear()
+}

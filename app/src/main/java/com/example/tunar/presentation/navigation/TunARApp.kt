@@ -28,6 +28,8 @@ import com.example.tunar.presentation.calibration.CalibrationRoute
 import com.example.tunar.presentation.calibration.CalibrationViewModel
 import com.example.tunar.presentation.chromatic.ChromaticRoute
 import com.example.tunar.presentation.chromatic.ChromaticViewModel
+import com.example.tunar.presentation.diagnostics.CrashReportDialog
+import com.example.tunar.presentation.diagnostics.CrashReportViewModel
 import com.example.tunar.presentation.profiles.ProfilesRoute
 import com.example.tunar.presentation.profiles.ProfilesViewModel
 import com.example.tunar.presentation.tuner.TunerRoute
@@ -106,4 +108,6 @@ fun TunARApp() {
             }
         }
     }
+
+    CrashReportDialog(viewModel = hiltViewModel<CrashReportViewModel>())
 }

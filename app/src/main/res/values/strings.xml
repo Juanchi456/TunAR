@@ -129,4 +129,11 @@
     <string name="import_error_invalid">El código no tiene una afinación válida.</string>
     <string name="share_chooser_title">Compartir perfil</string>
     <string name="share_text">Afinación «%1$s» para TunAR: %2$s</string>
+
+    <!-- Informe de cierres inesperados (solo en debug) -->
+    <string name="crash_report_title">La app se cerró por un error</string>
+    <string name="crash_report_body">Compartí el informe con quien te pasó la app.</string>
+    <string name="crash_report_share">Compartir informe</string>
+    <string name="crash_report_discard">Descartar</string>
+    <string name="crash_report_subject">Informe de error de TunAR</string>
 </resources>

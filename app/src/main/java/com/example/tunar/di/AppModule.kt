@@ -1,6 +1,8 @@
 package com.example.tunar.di
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.os.Build
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -8,6 +10,7 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
 import com.example.tunar.data.audio.AudioTrackTonePlayer
 import com.example.tunar.data.audio.MicrophoneDataSource
+import com.example.tunar.data.diagnostics.CrashLogRepository
 import com.example.tunar.data.local.ProfileDao
 import com.example.tunar.data.local.TunarDatabase
 import com.example.tunar.data.repository.AudioRepositoryImpl
@@ -16,6 +19,7 @@ import com.example.tunar.data.repository.DataStoreDetectionConfigRepository
 import com.example.tunar.data.repository.RoomTuningProfileRepository
 import com.example.tunar.domain.repository.AudioRepository
 import com.example.tunar.domain.repository.ChromaticReferenceRepository
+import com.example.tunar.domain.repository.CrashReportRepository
 import com.example.tunar.domain.repository.DetectionConfigRepository
 import com.example.tunar.domain.repository.ReferenceTonePlayer
 import com.example.tunar.domain.repository.TuningProfileRepository
@@ -32,6 +36,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.io.File
 import java.util.UUID
 import javax.inject.Qualifier
 import javax.inject.Singleton
@@ -104,6 +109,31 @@ object AppModule {
     @Singleton
     fun provideChromaticReferenceRepository(@UserPreferences dataStore: DataStore<Preferences>): ChromaticReferenceRepository =
         DataStoreChromaticReferenceRepository(dataStore)
+
+    /**
+     * Registro de cierres inesperados: solo activo en las versiones de prueba (debug). Lo
+     * instala [com.example.tunar.TunARApplication].
+     */
+    @Provides
+    @Singleton
+    fun provideCrashLogRepository(@ApplicationContext context: Context): CrashLogRepository =
+        CrashLogRepository(
+            directory = File(context.noBackupFilesDir, "crash"),
+            deviceDescription = deviceDescription(context),
+            enabled = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
+        )
+
+    @Provides
+    fun provideCrashReportRepository(repository: CrashLogRepository): CrashReportRepository = repository
+
+    private fun deviceDescription(context: Context): String {
+        val version = runCatching {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull()
+        return "TunAR ${version ?: "?"}, ${Build.MANUFACTURER} ${Build.MODEL} " +
+            "(Android ${Build.VERSION.RELEASE}, API ${Build.VERSION.SDK_INT})"
+    }
 
     // --- Dominio -------------------------------------------------------------------------
 

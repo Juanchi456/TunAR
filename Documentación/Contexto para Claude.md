@@ -100,8 +100,14 @@ Todos están implementados.
 - `res/xml/backup_rules.xml` y `data_extraction_rules.xml` respaldan los perfiles pero excluyen `files/datastore/detection_config.preferences_pb`, porque la calibración es propia de cada teléfono.
 - Verificado con `bmgr`: respaldo, borrado de datos y restauración.
 
+**Informe de cierres inesperados (30/11, solo en debug):**
+- Motivo: la APK de debug se cierra al entrar al Modo Pro en un Huawei Y9 Prime 2019 (Android 9/10, EMUI) al que no hay acceso por USB. Sospechas, sin confirmar: dos `AudioRecord` abiertos a la vez durante el segundo de `WhileSubscribed(1000)` del cromático (Android 9 no admite captura concurrente; con `UNPROCESSED` y drivers de Huawei puede fallar en código nativo), o una falla al abrir Room por primera vez (el Pro es la primera pantalla que usa la base).
+- `data/diagnostics/CrashLogRepository.kt` (interfaz `CrashReportRepository` en el dominio): un manejador de excepciones no atrapadas guarda el stack trace y las últimas 200 líneas del log en `no_backup/crash/`; las fallas nativas se toman del búfer `crash` del log al abrir la app (solo las líneas posteriores a la última descartada). Se activa solo si la app es `debuggable`; lo instala `TunARApplication`.
+- Al abrir la app, `CrashReportDialog` (raíz de `TunARApp`) ofrece «Compartir informe» (texto, máx. 60 000 caracteres) o «Descartar». Compartir no lo borra.
+- Verificado en el emulador con `adb shell am crash` y `run-as … kill -11`. No se sabe si EMUI deja leer el búfer `crash` a la app.
+
 **Tests:**
-- 87 unitarios (63 + 14 del 29/11 + 10 del 30/11: `AnalyzeNoteUseCaseTest`, `ChromaticViewModelTest`, `ChromaticReferenceStoreTest`):
+- 96 unitarios (63 + 14 del 29/11 + 10 del 30/11: `AnalyzeNoteUseCaseTest`, `ChromaticViewModelTest`, `ChromaticReferenceStoreTest` + 9 del informe de cierres: `CrashLogRepositoryTest`, `CrashReportViewModelTest`):
   - dominio, sistemas de afinación, código para compartir y biblioteca de perfiles;
   - DataStore, sobre un archivo temporal real;
   - ViewModel con repositorio *fake*;
@@ -168,6 +174,8 @@ Datos completos en `Pruebas/Mediciones en dispositivo.md` (20 lecturas, Samsung 
 - **Persistencia (emulador):** guardado máximo 43,6 ms y lectura de 20 perfiles 19,5 ms; el objetivo es < 100 ms.
 
 ## 6. Pendientes, en orden sugerido
+
+**Cierre en el Modo Pro en el Huawei Y9 Prime 2019 (30/11):** pasarle la APK con el informe de cierres, pedirle el informe y diagnosticar con el stack trace.
 
 **Pruebas en el teléfono (persistencia y RF05):**
 1. Correr los tests de Room en el teléfono para medir los tiempos reales (`ANDROID_SERIAL=R5CY845Q86T`, solo con su OK).
