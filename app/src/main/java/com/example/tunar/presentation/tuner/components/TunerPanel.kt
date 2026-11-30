@@ -35,7 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.tunar.R
-import com.example.tunar.domain.model.TunerReading
+import com.example.tunar.domain.model.Pitch
 import com.example.tunar.domain.model.TuningStatus
 import com.example.tunar.presentation.theme.CentsTextStyle
 import com.example.tunar.presentation.theme.LocalTunerColors
@@ -50,11 +50,12 @@ import kotlin.math.roundToInt
 @Composable
 fun TunerPanel(
     display: TunerDisplay,
-    stringCount: Int,
     onRequestPermission: () -> Unit,
     onOpenSettings: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Cantidad de cuerdas del perfil (Modo Pro), para numerarlas. */
+    stringCount: Int = 0,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -105,7 +106,33 @@ fun TunerPanel(
                 text = stringResource(R.string.out_of_range, formatHz(display.frequencyHz)),
             )
 
-            is TunerDisplay.Reading -> DetectedReading(display.reading, stringCount)
+            is TunerDisplay.Reading -> {
+                val reading = display.reading
+                val targetLabel = if (abs(reading.targetOffsetCents) < 0.05) reading.targetPitch.label
+                else stringResource(
+                    R.string.string_with_offset, reading.targetPitch.label, formatSignedCents(reading.targetOffsetCents),
+                )
+                ReadingContent(
+                    pitch = reading.detectedPitch,
+                    targetLine = stringResource(
+                        R.string.target_line,
+                        stringCount - reading.targetStringIndex,
+                        targetLabel,
+                        formatHz(reading.targetFrequencyHz),
+                    ),
+                    cents = reading.centsFromTarget,
+                    status = reading.status,
+                    frequencyHz = reading.frequencyHz,
+                )
+            }
+
+            is TunerDisplay.Note -> ReadingContent(
+                pitch = display.reading.pitch,
+                targetLine = stringResource(R.string.note_target_line, formatHz(display.reading.pitchFrequencyHz)),
+                cents = display.reading.centsFromPitch,
+                status = display.reading.status,
+                frequencyHz = display.reading.frequencyHz,
+            )
 
             is TunerDisplay.PlayingReference -> ReferenceTone(display, stringCount)
         }
@@ -151,38 +178,42 @@ private fun ReferenceTone(display: TunerDisplay.PlayingReference, stringCount: I
     }
 }
 
+/**
+ * Lectura con altura: la nota grande, la línea del objetivo, la aguja, los céntimos, el estado
+ * y la frecuencia medida. La usan el Modo Pro (contra la cuerda) y el cromático (contra la nota).
+ */
 @Composable
-private fun DetectedReading(reading: TunerReading.Detected, stringCount: Int) {
+private fun ReadingContent(
+    pitch: Pitch,
+    targetLine: String,
+    cents: Double,
+    status: TuningStatus,
+    frequencyHz: Double,
+) {
     val colors = LocalTunerColors.current
-    val cents = reading.centsFromTarget
     val color = when {
-        reading.status == TuningStatus.IN_TUNE -> colors.inTune
+        status == TuningStatus.IN_TUNE -> colors.inTune
         abs(cents) <= CLOSE_CENTS -> colors.close
         else -> colors.off
     }
     val roundedCents = cents.roundToInt()
-    val statusText = when (reading.status) {
+    val statusText = when (status) {
         TuningStatus.IN_TUNE -> stringResource(R.string.status_in_tune)
         TuningStatus.FLAT -> stringResource(R.string.status_flat)
         TuningStatus.SHARP -> stringResource(R.string.status_sharp)
     }
-    val stringNumber = stringCount - reading.targetStringIndex
 
     Row(verticalAlignment = Alignment.Bottom) {
-        Text(reading.detectedPitch.note.symbol, style = NoteTextStyle, color = color)
+        Text(pitch.note.symbol, style = NoteTextStyle, color = color)
         Text(
-            reading.detectedPitch.octave.toString(),
+            pitch.octave.toString(),
             style = OctaveTextStyle,
             color = color,
             modifier = Modifier.padding(bottom = 14.dp),
         )
     }
-    val targetLabel = if (abs(reading.targetOffsetCents) < 0.05) reading.targetPitch.label
-    else stringResource(R.string.string_with_offset, reading.targetPitch.label, formatSignedCents(reading.targetOffsetCents))
     Text(
-        text = stringResource(
-            R.string.target_line, stringNumber, targetLabel, formatHz(reading.targetFrequencyHz),
-        ),
+        text = targetLine,
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -199,9 +230,9 @@ private fun DetectedReading(reading: TunerReading.Detected, stringCount: Int) {
         color = color,
     )
     Spacer(Modifier.height(4.dp))
-    StatusLine(reading.status, statusText, color)
+    StatusLine(status, statusText, color)
     Text(
-        text = stringResource(R.string.detected_hz, formatHz(reading.frequencyHz)),
+        text = stringResource(R.string.detected_hz, formatHz(frequencyHz)),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

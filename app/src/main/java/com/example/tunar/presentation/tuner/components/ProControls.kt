@@ -160,18 +160,7 @@ fun EditPanel(
         Column(Modifier.padding(16.dp)) {
             Text(stringResource(R.string.reference_title), style = MaterialTheme.typography.labelLarge)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                FilledTonalIconButton(onClick = { onReferenceChanged(profile.referenceA4Hz - 1) }) {
-                    Icon(Icons.Filled.Remove, stringResource(R.string.reference_decrease))
-                }
-                Text(
-                    text = stringResource(R.string.reference_value, formatReference(profile.referenceA4Hz)),
-                    style = MaterialTheme.typography.titleLarge,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.width(120.dp),
-                )
-                FilledTonalIconButton(onClick = { onReferenceChanged(profile.referenceA4Hz + 1) }) {
-                    Icon(Icons.Filled.Add, stringResource(R.string.reference_increase))
-                }
+                ReferenceStepper(referenceHz = profile.referenceA4Hz, onReferenceChanged = onReferenceChanged)
                 Spacer(Modifier.weight(1f))
                 listOf(440.0, 432.0).forEach { hz ->
                     AssistChip(
@@ -210,6 +199,30 @@ fun EditPanel(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
+
+/** Referencia del La4 con botones para bajarla o subirla de a 1 Hz. */
+@Composable
+fun ReferenceStepper(
+    referenceHz: Double,
+    onReferenceChanged: (Double) -> Unit,
+    canDecrease: Boolean = true,
+    canIncrease: Boolean = true,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        FilledTonalIconButton(onClick = { onReferenceChanged(referenceHz - 1) }, enabled = canDecrease) {
+            Icon(Icons.Filled.Remove, stringResource(R.string.reference_decrease))
+        }
+        Text(
+            text = stringResource(R.string.reference_value, formatReference(referenceHz)),
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.width(120.dp),
+        )
+        FilledTonalIconButton(onClick = { onReferenceChanged(referenceHz + 1) }, enabled = canIncrease) {
+            Icon(Icons.Filled.Add, stringResource(R.string.reference_increase))
         }
     }
 }

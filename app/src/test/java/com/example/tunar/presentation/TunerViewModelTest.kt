@@ -21,7 +21,6 @@ import com.example.tunar.presentation.common.MicPermission
 import com.example.tunar.presentation.tuner.TunerDisplay
 import com.example.tunar.presentation.tuner.SaveNameError
 import com.example.tunar.presentation.tuner.TunerMessage
-import com.example.tunar.presentation.tuner.TunerMode
 import com.example.tunar.presentation.tuner.TunerViewModel
 import com.example.tunar.domain.repository.ReferenceTonePlayer
 import kotlinx.coroutines.CancellationException
@@ -95,8 +94,7 @@ class TunerViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel(mode: TunerMode) = TunerViewModel(
-        mode = mode,
+    private fun viewModel() = TunerViewModel(
         observePitch = ObservePitchUseCase(audio),
         analyzePitch = AnalyzePitchUseCase(),
         editProProfile = EditProProfileUseCase(profiles),
@@ -122,36 +120,36 @@ class TunerViewModelTest {
 
     @Test
     fun `fijar una cuerda hace sonar su referencia y mientras suena no se leen ni marcan cuerdas`() = runTest(dispatcher) {
-        val basic = viewModel(TunerMode.BASIC)
-        backgroundScope.launch { basic.uiState.collect {} }
-        basic.onPermissionResult(MicPermission.GRANTED)
+        val pro = viewModel()
+        backgroundScope.launch { pro.uiState.collect {} }
+        pro.onPermissionResult(MicPermission.GRANTED)
         val e2 = TuningMath.frequencyOf(Pitch(NoteName.E, 2), 440.0)
 
-        basic.onStringTapped(0)
+        pro.onStringTapped(0)
         assertEquals(listOf(e2), tone.played)
-        assertEquals(0, basic.uiState.value.lockedStringIndex)
+        assertEquals(0, pro.uiState.value.lockedStringIndex)
         // Todavía sin lecturas el micrófono está abriendo: ese aviso tiene prioridad.
-        assertEquals(TunerDisplay.Starting, basic.uiState.value.display)
+        assertEquals(TunerDisplay.Starting, pro.uiState.value.display)
 
         // El micrófono escucha el propio tono: no se muestra como lectura ni marca la cuerda.
         playFor(e2, fromMillis = 0, millis = 1_000)
-        val playing = basic.uiState.value.display as TunerDisplay.PlayingReference
+        val playing = pro.uiState.value.display as TunerDisplay.PlayingReference
         assertEquals(0, playing.stringIndex)
         assertEquals(e2, playing.frequencyHz, 1e-9)
-        assertEquals(emptySet<Int>(), basic.uiState.value.tunedStringIndices)
+        assertEquals(emptySet<Int>(), pro.uiState.value.tunedStringIndices)
 
         // Al terminar quedan unos instantes sin lecturas y después vuelve a afinar.
         tone.finish()
         playFor(e2, fromMillis = 1_023, millis = 100)
-        assertEquals(TunerDisplay.Listening, basic.uiState.value.display)
+        assertEquals(TunerDisplay.Listening, pro.uiState.value.display)
         advanceTimeBy(300)
         playFor(e2, fromMillis = 1_200, millis = 100)
-        assertTrue(basic.uiState.value.display is TunerDisplay.Reading)
+        assertTrue(pro.uiState.value.display is TunerDisplay.Reading)
     }
 
     @Test
-    fun `tocar la cuerda fijada la libera y corta el tono, y en edicion no suena`() = runTest(dispatcher) {
-        val pro = viewModel(TunerMode.PRO)
+    fun `tocar la cuerda fijada repite el tono y el boton automatico la libera`() = runTest(dispatcher) {
+        val pro = viewModel()
         backgroundScope.launch { pro.uiState.collect {} }
         pro.onPermissionResult(MicPermission.GRANTED)
         playFor(110.0, fromMillis = 0, millis = 50)
@@ -161,27 +159,44 @@ class TunerViewModelTest {
         assertEquals(1, tone.cancelled)
         assertEquals(2, (pro.uiState.value.display as TunerDisplay.PlayingReference).stringIndex)
 
+        // Tocar la cuerda fijada vuelve a hacer sonar su nota desde el principio y la deja fijada.
         pro.onStringTapped(2)
         assertEquals(2, tone.cancelled)
+        assertEquals(3, tone.played.size)
+        assertEquals(tone.played[1], tone.played[2], 0.0)
+        assertEquals(2, pro.uiState.value.lockedStringIndex)
+        assertEquals(2, (pro.uiState.value.display as TunerDisplay.PlayingReference).stringIndex)
+
+        // Tocarla cuando el tono ya terminó también lo repite.
+        tone.finish()
+        advanceTimeBy(300)
+        pro.onStringTapped(2)
+        assertEquals(4, tone.played.size)
+        assertEquals(2, pro.uiState.value.lockedStringIndex)
+
+        // El botón de automático libera la cuerda y corta el tono.
+        pro.onAutoSelected()
+        assertEquals(3, tone.cancelled)
         assertEquals(null, pro.uiState.value.lockedStringIndex)
         assertEquals(TunerDisplay.Listening, pro.uiState.value.display)
         advanceTimeBy(300)
 
+        // En edición tocar una cuerda abre el selector y no suena.
         pro.onToggleEditing()
         pro.onStringTapped(4)
         assertEquals(4, pro.uiState.value.pickerStringIndex)
-        assertEquals(2, tone.played.size)
+        assertEquals(4, tone.played.size)
 
         // Salir de la pantalla corta el tono.
         pro.onToggleEditing()
         pro.onStringTapped(5)
         pro.onScreenLeft()
-        assertEquals(3, tone.cancelled)
+        assertEquals(4, tone.cancelled)
     }
 
     @Test
     fun `una cuerda afinada medio segundo queda marcada hasta salir de la pantalla`()= runTest(dispatcher) {
-        val pro = viewModel(TunerMode.PRO)
+        val pro = viewModel()
         backgroundScope.launch { pro.uiState.collect {} }
         pro.onPermissionResult(MicPermission.GRANTED)
         val e2 = TuningMath.frequencyOf(Pitch(NoteName.E, 2), 440.0)
@@ -215,7 +230,7 @@ class TunerViewModelTest {
 
     @Test
     fun `sin permiso no abre el microfono y al concederlo muestra la lectura`() = runTest(dispatcher) {
-        val vm = viewModel(TunerMode.BASIC)
+        val vm = viewModel()
         backgroundScope.launch { vm.uiState.collect {} }
         assertEquals(TunerDisplay.NeedsPermission, vm.uiState.value.display)
 
@@ -233,7 +248,7 @@ class TunerViewModelTest {
 
     @Test
     fun `rechazo permanente y error de microfono`() = runTest(dispatcher) {
-        val vm = viewModel(TunerMode.BASIC)
+        val vm = viewModel()
         backgroundScope.launch { vm.uiState.collect {} }
         vm.onPermissionResult(MicPermission.PERMANENTLY_DENIED)
         assertEquals(TunerDisplay.PermissionBlocked, vm.uiState.value.display)
@@ -248,11 +263,9 @@ class TunerViewModelTest {
     }
 
     @Test
-    fun `modo Pro edita el perfil y el Basico queda en estandar`() = runTest(dispatcher) {
-        val pro = viewModel(TunerMode.PRO)
-        val basic = viewModel(TunerMode.BASIC)
+    fun `el Modo Pro edita el perfil y lo recupera al volver`() = runTest(dispatcher) {
+        val pro = viewModel()
         backgroundScope.launch { pro.uiState.collect {} }
-        backgroundScope.launch { basic.uiState.collect {} }
 
         pro.onToggleEditing()
         pro.onAddString()
@@ -263,12 +276,8 @@ class TunerViewModelTest {
         assertEquals(-3.0, pro.uiState.value.profile.strings.first().centsOffset, 0.0)
         assertEquals(null, pro.uiState.value.matchingPreset)
 
-        // Básico ignora la edición y sigue en estándar.
-        basic.onAddString()
-        assertEquals(BuiltInPresets.STANDARD.strings, basic.uiState.value.profile.strings)
-
         // RF03: un nuevo ViewModel Pro (volver al modo) recupera el último perfil.
-        val proAgain = viewModel(TunerMode.PRO)
+        val proAgain = viewModel()
         backgroundScope.launch { proAgain.uiState.collect {} }
         assertEquals(7, proAgain.uiState.value.profile.strings.size)
 
@@ -278,7 +287,7 @@ class TunerViewModelTest {
 
     @Test
     fun `sistema y tonica en modo Pro`() = runTest(dispatcher) {
-        val pro = viewModel(TunerMode.PRO)
+        val pro = viewModel()
         backgroundScope.launch { pro.uiState.collect {} }
         pro.onPermissionResult(MicPermission.GRANTED)
         pro.onPresetSelected(BuiltInPresets.OPEN_D)
@@ -303,7 +312,7 @@ class TunerViewModelTest {
 
     @Test
     fun `guardar el perfil con nombre y confirmar el reemplazo`() = runTest(dispatcher) {
-        val pro = viewModel(TunerMode.PRO)
+        val pro = viewModel()
         backgroundScope.launch { pro.uiState.collect {} }
         pro.onPresetSelected(BuiltInPresets.DROP_D)
         pro.onTuningSystemSelected(TuningSystem.JUST_INTONATION)
@@ -339,7 +348,7 @@ class TunerViewModelTest {
 
     @Test
     fun `fijar una cuerda cambia el objetivo`() = runTest(dispatcher) {
-        val vm = viewModel(TunerMode.BASIC)
+        val vm = viewModel()
         backgroundScope.launch { vm.uiState.collect {} }
         vm.onPermissionResult(MicPermission.GRANTED)
         vm.onStringTapped(1) // A2

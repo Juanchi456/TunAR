@@ -1,13 +1,13 @@
 # Contexto para Claude — estado del proyecto
 
-Resumen de las conversaciones de desarrollo del 18, 28 y 29 de noviembre de 2026, para retomar en una conversación nueva.
+Resumen de las conversaciones de desarrollo del 18, 28, 29 y 30 de noviembre de 2026, para retomar en una conversación nueva.
 Leer junto con:
 - `TPOA_2026.md`: la consigna.
 - `Clases y Definiciones de la catedra/00_INDICE_Y_CONTEXTO.md`: stack y criterios de la cátedra. El stack fijado está en `CLAUDE.md`.
 - `TunAR - Decisiones, criterios y plan Fase 1.md`: decisiones, criterios de calidad y plan.
 - `Pruebas/Mediciones en dispositivo.md`: datos medidos.
 
-Última actualización: 2026-11-29.
+Última actualización: 2026-11-30 (afinador cromático).
 
 ## 1. Preferencias del usuario
 
@@ -21,7 +21,7 @@ Leer junto con:
 
 ## 2. Estado del repositorio
 
-- Rama `fase-1`, todo commiteado salvo esta actualización del contexto (29/11). **Sin push.** Commits recientes:
+- Rama `fase-1`, todo commiteado y pusheado a GitHub el 29/11 (hasta `0800411`). Commits recientes:
   - `bb1fac5` Respaldo: excluir la configuración de detección del backup y la transferencia.
   - `0d82ab9` Calibración: FastYin por defecto y configuración guardada con DataStore.
   - `005a699` Persistencia: Room para perfiles, Hilt y código para compartir (RF04 y RF05).
@@ -36,7 +36,7 @@ Un único módulo Android con capas por paquete (Clean Architecture + MVVM).
 **Requisitos:**
 - RF01: capturar y analizar.
 - RF02: configurar el esquema, con sistemas de afinación y ajuste fino.
-- RF03: modos Básico y Pro.
+- RF03: modos Cromático (antes Básico) y Pro. **Cambio del 30/11:** el Modo Básico (guitarra estándar fija) se reemplazó por un afinador cromático. Contradice el RF03 de la preentrega: hay que reescribirlo (ver pendientes).
 - RF04: persistir y gestionar perfiles.
 - RF05: compartir e importar perfiles con un código.
 
@@ -51,7 +51,8 @@ Todos están implementados.
   - `DetectionConfig`: **FastYin por defecto**.
 - Lógica musical y de señal: `TuningMath`, presets Estándar/Drop D/Open D, `PitchSignalFilter`, `CalibrationStats`.
 - Casos de uso:
-  - `AnalyzePitchUseCase`: tolerancia ±5 ¢.
+  - `AnalyzePitchUseCase`: tolerancia ±5 ¢, contra las cuerdas del perfil (Modo Pro).
+  - `AnalyzeNoteUseCase` (30/11): nota temperada más cercana con la referencia elegida, para el cromático. Devuelve `TunerReading.NearestNote`; mismo rango B0–E5 (±50 ¢) y misma tolerancia.
   - `ObservePitchUseCase`.
   - `EditProProfileUseCase`: con Mutex.
   - De la biblioteca de perfiles: `SaveProfileUseCase`, `DeleteProfileUseCase` (con deshacer), `ExportProfileUseCase` e `ImportProfileUseCase`.
@@ -67,15 +68,19 @@ Todos están implementados.
   - `TunarDatabase` versión 1, con el esquema exportado en `app/schemas/`.
   - Mappers y `RoomTuningProfileRepository`.
 - DataStore:
-  - `DataStoreDetectionConfigRepository` y `DetectionConfigPreferences`, con claves versionadas.
+  - `DataStoreDetectionConfigRepository` y `DetectionConfigPreferences`, con claves versionadas (archivo `detection_config`, sin respaldo).
+  - `DataStoreChromaticReferenceRepository` (30/11): referencia del cromático, archivo `user_preferences`, que sí entra en el respaldo. Fuera de 400–480 Hz vuelve a 440.
+  - Los dos DataStore se distinguen en Hilt con los calificadores `@DetectionPreferences` y `@UserPreferences`.
   - Si un valor falta o no es válido, se usan los valores por defecto.
 - `InMemoryTuningProfileRepository`: queda como repositorio *fake* para los tests.
 
 **Presentación (`presentation/`):**
-- Base: Compose + Material 3, una sola Activity con Navigation Compose (rutas `basic`, `pro`, `profiles`, `calibration`) y barra Básico/Pro.
-- `TunerViewModel`: el micrófono está abierto solo mientras la pantalla se observa. Recibe el modo por inyección asistida.
+- Base: Compose + Material 3, una sola Activity con Navigation Compose (rutas `chromatic`, `pro`, `profiles`, `calibration`) y barra Cromático/Pro. Arranca en el cromático.
+- `MicSession` (`presentation/tuner/MicSession.kt`): permiso, reintento y flujo del micrófono, compartidos por los dos ViewModels. El micrófono está abierto solo mientras la pantalla se observa.
+- **Cromático** (30/11, `presentation/chromatic/`): `ChromaticViewModel` + `ChromaticScreen`. Título «Afinador cromático», referencia del La4 con −/+ (400–480 Hz, de a 1 Hz) y el mismo panel que el Pro (`TunerDisplay.Note`). Sin cuerdas, sin tono de referencia, sin ícono de calibración.
+- `TunerViewModel`: ahora es solo del Modo Pro (`@HiltViewModel` común, sin modo ni inyección asistida).
 - Afinador: todos los estados de la pantalla.
-- Tono de referencia (29/11): tocar una cuerda libre la fija y hace sonar su nota objetivo (con sistema, ajuste fino y referencia). Tocar la cuerda fijada la libera y corta el tono. En edición no suena. Mientras suena, y 250 ms después, se ignoran las lecturas del micrófono (si no, el afinador se escucharía a sí mismo y marcaría la cuerda); el panel muestra «Escuchá la nota de referencia». Síntesis Karplus-Strong en `data/audio/PluckedStringSynth.kt` (Kotlin puro, sin muestras grabadas: no agranda la app), con un pasatodo de coeficiente exacto en la fundamental; los tests miden < 0,5 ¢ con YIN de B0 a E5 a 44,1 y 48 kHz y dejan WAV de muestra en `app/build/reports/reference-tones/`. Se reproduce con `AudioTrack` estático (`AudioTrackTonePlayer`, volumen multimedia) detrás de la interfaz `ReferenceTonePlayer`.
+- Tono de referencia (29/11, cambiado el 30/11): tocar una cuerda la fija y hace sonar su nota objetivo (con sistema, ajuste fino y referencia). Tocar la cuerda fijada **repite el tono** (no la libera). Para volver a la detección automática hay un botón siempre visible en la barra superior (ícono «A», `IconToggleButton`): relleno en automático, contorneado con una cuerda fijada; tocarlo libera la cuerda y corta el tono. Pista con cuerda fijada: «Cuerda fijada.». En edición no suena. Mientras suena, y 250 ms después, se ignoran las lecturas del micrófono (si no, el afinador se escucharía a sí mismo y marcaría la cuerda); el panel muestra «Escuchá la nota de referencia». Síntesis Karplus-Strong en `data/audio/PluckedStringSynth.kt` (Kotlin puro, sin muestras grabadas: no agranda la app), con un pasatodo de coeficiente exacto en la fundamental; los tests miden < 0,5 ¢ con YIN de B0 a E5 a 44,1 y 48 kHz y dejan WAV de muestra en `app/build/reports/reference-tones/`. Se reproduce con `AudioTrack` estático (`AudioTrackTonePlayer`, volumen multimedia) detrás de la interfaz `ReferenceTonePlayer`.
 - Cuerdas afinadas en verde (29/11): una cuerda que se mantiene afinada 0,5 s seguidos se marca con borde y fondo verdes, sin ícono ni vibración ni mensaje. La marca no se va aunque la cuerda se desafine; se borra solo al salir de la pantalla por cualquier motivo (otra pantalla, otro modo, segundo plano), no al rotar. Si cambia el objetivo de esa cuerda (otro preset o nota), deja de mostrarse. Lógica en `domain/signal/TunedStringsTracker.kt`; salida detectada con `ON_STOP` en `TunerRoute`.
 - Edición en el Modo Pro:
   - Botón «Editar cuerdas»: nota, octava y ajuste fino por cuerda; 4 a 8 cuerdas; referencia; sistema (botones segmentados) y tónica (menú).
@@ -85,6 +90,7 @@ Todos están implementados.
   - Cargar, compartir con el menú de Android, importar pegando el código y borrar con confirmación y deshacer.
   - Estado de carga y estado vacío.
 - Pantalla **Calibración** (ícono de matraz del Modo Pro): informe copiable y «Restablecer valores por defecto».
+- Textos (30/11): se recortaron las oraciones de más (explicaciones y consejos que repetían lo obvio). El diálogo de borrar perfil quedó solo con título y botones. El usuario eligió conservar `permission_body`, `permission_blocked_body`, `save_error_reserved`, `import_error_newer`, `hint_locked`, los textos de `profiles_empty_body`, `msg_invalid_string` y las pistas de una línea. Preferencia: textos cortos, sin la oración extra típica de un LLM.
 
 **Inyección de dependencias:**
 - Hilt, en `di/AppModule.kt`.
@@ -95,7 +101,7 @@ Todos están implementados.
 - Verificado con `bmgr`: respaldo, borrado de datos y restauración.
 
 **Tests:**
-- 77 unitarios (63 + 14 del 29/11: marcas de afinada, tono de referencia y ViewModel):
+- 87 unitarios (63 + 14 del 29/11 + 10 del 30/11: `AnalyzeNoteUseCaseTest`, `ChromaticViewModelTest`, `ChromaticReferenceStoreTest`):
   - dominio, sistemas de afinación, código para compartir y biblioteca de perfiles;
   - DataStore, sobre un archivo temporal real;
   - ViewModel con repositorio *fake*;
@@ -172,6 +178,8 @@ Datos completos en `Pruebas/Mediciones en dispositivo.md` (20 lecturas, Samsung 
 4. **Nivel mínimo de señal** para mostrar una lectura, entre −48 dBFS (donde falló B0) y −31,6 dBFS (donde F#1 anduvo bien). Sirve para cumplir el criterio de «señal débil» en lugar de mostrar un valor erróneo.
 5. **Selector de fuente de audio en la calibración** (VOICE_RECOGNITION / UNPROCESSED / MIC), para comparar el nivel en los graves.
 
+**Afinador cromático (30/11, falta probarlo en el teléfono):** en el emulador se verificó la pantalla, la referencia guardada al reabrir y, en el Pro, fijar, repetir el tono y el botón de automático. La lectura con sonido real solo está cubierta por los tests.
+
 **Tono de referencia (implementado el 29/11, falta probarlo en el teléfono):**
 - Escucharlo en el parlante del teléfono, sobre todo los graves (B0, E1).
 - Mencionarlo en el documento de la preentrega como mejora de RF01 (feedback del sistema).
@@ -188,6 +196,7 @@ Datos completos en `Pruebas/Mediciones en dispositivo.md` (20 lecturas, Samsung 
 6. Informe de pruebas a partir de las mediciones, solo cuando el usuario lo pida.
 7. Documento de la preentrega:
    - agregar RF05 como requisito propio;
+   - **reescribir RF03** y su criterio de aceptación: el Modo Básico ya no es «afinación estándar»; es un afinador cromático con referencia ajustable. Barra Cromático/Pro;
    - corregir «compartir perfiles a través de la red» en fuera de alcance y en Offline First (el código se comparte como texto por otras apps, sin servidor);
    - corregir «temperamentos históricos» para la justa y la pitagórica, que no son temperamentos;
    - RF02: la referencia es una sola por perfil;

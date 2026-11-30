@@ -5,8 +5,6 @@ import com.example.tunar.domain.model.Pitch
 import com.example.tunar.domain.model.TunerReading
 import com.example.tunar.domain.model.TuningProfile
 
-enum class TunerMode { BASIC, PRO }
-
 /** Estado principal del panel del afinador. Cada variante tiene su diseño y su acción. */
 sealed interface TunerDisplay {
     /** Sin permiso todavía: explicación + botón "Permitir". */
@@ -26,7 +24,11 @@ sealed interface TunerDisplay {
 
     data class OutOfRange(val frequencyHz: Double) : TunerDisplay
 
+    /** Lectura contra la cuerda objetivo (Modo Pro). */
     data class Reading(val reading: TunerReading.Detected) : TunerDisplay
+
+    /** Lectura contra la nota más cercana (afinador cromático). */
+    data class Note(val reading: TunerReading.NearestNote) : TunerDisplay
 
     /**
      * Suena el tono de referencia de una cuerda. Mientras tanto no se muestran lecturas: el
@@ -62,15 +64,16 @@ data class SaveDialogState(
 
 enum class SaveNameError { EMPTY, TOO_LONG, RESERVED }
 
+/** Estado de la pantalla del Modo Pro. */
 data class TunerUiState(
-    val mode: TunerMode,
     val profile: TuningProfile = BuiltInPresets.STANDARD,
     val presets: List<TuningProfile> = BuiltInPresets.ALL,
-    /** Perfiles guardados por el usuario (Modo Pro). */
+    /** Perfiles guardados por el usuario. */
     val savedProfiles: List<TuningProfile> = emptyList(),
     /** Preset o perfil guardado que coincide con el perfil actual, o null si es una afinación sin guardar. */
     val matchingPreset: TuningProfile? = BuiltInPresets.STANDARD,
     val display: TunerDisplay = TunerDisplay.NeedsPermission,
+    /** Cuerda fijada por el usuario; null = detección automática de la cuerda. */
     val lockedStringIndex: Int? = null,
     /** Cuerdas que ya quedaron afinadas en esta visita a la pantalla (se marcan en verde). */
     val tunedStringIndices: Set<Int> = emptySet(),
@@ -80,8 +83,6 @@ data class TunerUiState(
     val message: TunerMessage? = null,
     val saveDialog: SaveDialogState? = null,
 ) {
-    val canEdit: Boolean get() = mode == TunerMode.PRO
-
     /** Cuerda que se resalta: la que se está afinando según la lectura actual. */
     val activeStringIndex: Int?
         get() = (display as? TunerDisplay.Reading)?.reading?.targetStringIndex ?: lockedStringIndex

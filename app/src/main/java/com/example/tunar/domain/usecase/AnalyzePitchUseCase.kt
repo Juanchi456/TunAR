@@ -36,11 +36,7 @@ class AnalyzePitchUseCase(
             ?: targets.indices.minBy { abs(TuningMath.centsBetween(frequencyHz, targets[it])) }
 
         val cents = TuningMath.centsBetween(frequencyHz, targets[index])
-        val status = when {
-            abs(cents) <= inTuneToleranceCents -> TuningStatus.IN_TUNE
-            cents < 0 -> TuningStatus.FLAT
-            else -> TuningStatus.SHARP
-        }
+        val status = TuningStatus.of(cents, inTuneToleranceCents)
         val targetPitch = profile.strings[index].pitch
         return TunerReading.Detected(
             frequencyHz = frequencyHz,
@@ -73,7 +69,9 @@ class AnalyzePitchUseCase(
     companion object {
         /** Tolerancia para considerar una cuerda afinada (a ratificar con la calibración). */
         const val IN_TUNE_TOLERANCE_CENTS = 5.0
-        private const val RANGE_MARGIN_CENTS = 50.0
+
+        /** Margen hacia afuera de B0 y E5 dentro del cual una lectura todavía se muestra. */
+        const val RANGE_MARGIN_CENTS = 50.0
         private const val HALF_SEMITONE_CENTS = 50.0
     }
 }

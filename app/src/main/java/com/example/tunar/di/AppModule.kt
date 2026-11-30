@@ -11,12 +11,15 @@ import com.example.tunar.data.audio.MicrophoneDataSource
 import com.example.tunar.data.local.ProfileDao
 import com.example.tunar.data.local.TunarDatabase
 import com.example.tunar.data.repository.AudioRepositoryImpl
+import com.example.tunar.data.repository.DataStoreChromaticReferenceRepository
 import com.example.tunar.data.repository.DataStoreDetectionConfigRepository
 import com.example.tunar.data.repository.RoomTuningProfileRepository
 import com.example.tunar.domain.repository.AudioRepository
+import com.example.tunar.domain.repository.ChromaticReferenceRepository
 import com.example.tunar.domain.repository.DetectionConfigRepository
 import com.example.tunar.domain.repository.ReferenceTonePlayer
 import com.example.tunar.domain.repository.TuningProfileRepository
+import com.example.tunar.domain.usecase.AnalyzeNoteUseCase
 import com.example.tunar.domain.usecase.AnalyzePitchUseCase
 import com.example.tunar.domain.usecase.DeleteProfileUseCase
 import com.example.tunar.domain.usecase.EditProProfileUseCase
@@ -30,7 +33,18 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.util.UUID
+import javax.inject.Qualifier
 import javax.inject.Singleton
+
+/** DataStore de la configuración de detección (calibración de este teléfono, sin respaldo). */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class DetectionPreferences
+
+/** DataStore de las preferencias del usuario (entra en el respaldo de Android). */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class UserPreferences
 
 /**
  * Inyección de dependencias con Hilt: el único lugar donde se decide qué implementación
@@ -71,18 +85,33 @@ object AppModule {
     /** Un solo DataStore por archivo en toda la app (DataStore lo exige). */
     @Provides
     @Singleton
-    fun providePreferencesDataStore(@ApplicationContext context: Context): DataStore<Preferences> =
+    @DetectionPreferences
+    fun provideDetectionDataStore(@ApplicationContext context: Context): DataStore<Preferences> =
         PreferenceDataStoreFactory.create { context.preferencesDataStoreFile(DETECTION_PREFERENCES) }
 
     @Provides
     @Singleton
-    fun provideDetectionConfigRepository(dataStore: DataStore<Preferences>): DetectionConfigRepository =
+    @UserPreferences
+    fun provideUserDataStore(@ApplicationContext context: Context): DataStore<Preferences> =
+        PreferenceDataStoreFactory.create { context.preferencesDataStoreFile(USER_PREFERENCES) }
+
+    @Provides
+    @Singleton
+    fun provideDetectionConfigRepository(@DetectionPreferences dataStore: DataStore<Preferences>): DetectionConfigRepository =
         DataStoreDetectionConfigRepository(dataStore)
+
+    @Provides
+    @Singleton
+    fun provideChromaticReferenceRepository(@UserPreferences dataStore: DataStore<Preferences>): ChromaticReferenceRepository =
+        DataStoreChromaticReferenceRepository(dataStore)
 
     // --- Dominio -------------------------------------------------------------------------
 
     @Provides
     fun provideAnalyzePitch(): AnalyzePitchUseCase = AnalyzePitchUseCase()
+
+    @Provides
+    fun provideAnalyzeNote(): AnalyzeNoteUseCase = AnalyzeNoteUseCase()
 
     @Provides
     fun provideObservePitch(audio: AudioRepository): ObservePitchUseCase = ObservePitchUseCase(audio)
@@ -113,4 +142,7 @@ object AppModule {
      * res/xml/backup_rules.xml y data_extraction_rules.xml, que lo excluyen del respaldo.
      */
     private const val DETECTION_PREFERENCES = "detection_config"
+
+    /** Archivo files/datastore/user_preferences.preferences_pb: sí se respalda. */
+    private const val USER_PREFERENCES = "user_preferences"
 }

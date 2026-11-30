@@ -1,6 +1,19 @@
 package com.example.tunar.domain.model
 
-enum class TuningStatus { IN_TUNE, FLAT, SHARP }
+import kotlin.math.abs
+
+enum class TuningStatus {
+    IN_TUNE, FLAT, SHARP;
+
+    companion object {
+        /** Afinado dentro de ±[toleranceCents]; si no, grave o agudo según el signo del desvío. */
+        fun of(cents: Double, toleranceCents: Double): TuningStatus = when {
+            abs(cents) <= toleranceCents -> IN_TUNE
+            cents < 0 -> FLAT
+            else -> SHARP
+        }
+    }
+}
 
 /** Lo que el afinador tiene para mostrar en un instante dado. */
 sealed interface TunerReading {
@@ -15,7 +28,7 @@ sealed interface TunerReading {
     data class OutOfRange(val frequencyHz: Double) : TunerReading
 
     /**
-     * Altura detectada y comparada con la cuerda objetivo.
+     * Altura detectada y comparada con la cuerda objetivo (Modo Pro).
      *
      * @param detectedPitch nota que suena: la de la cuerda si está a menos de medio semitono
      * de su objetivo; si no, la nota temperada más cercana.
@@ -31,6 +44,20 @@ sealed interface TunerReading {
         val targetFrequencyHz: Double,
         val targetOffsetCents: Double = 0.0,
         val centsFromTarget: Double,
+        val status: TuningStatus,
+    ) : TunerReading
+
+    /**
+     * Altura detectada y comparada con la nota temperada más cercana (afinador cromático).
+     *
+     * @param pitchFrequencyHz frecuencia de [pitch] con la referencia usada.
+     * @param centsFromPitch desvío respecto de [pitch].
+     */
+    data class NearestNote(
+        val frequencyHz: Double,
+        val pitch: Pitch,
+        val pitchFrequencyHz: Double,
+        val centsFromPitch: Double,
         val status: TuningStatus,
     ) : TunerReading
 }

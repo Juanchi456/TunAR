@@ -68,3 +68,13 @@ interface DetectionConfigRepository {
 
     suspend fun update(config: DetectionConfig)
 }
+
+/**
+ * Referencia (La4) del afinador cromático, independiente de los perfiles del Modo Pro. Se
+ * conserva al cerrar la app; si nunca se cambió, es [com.example.tunar.domain.model.TuningProfile.DEFAULT_REFERENCE_HZ].
+ */
+interface ChromaticReferenceRepository {
+    val referenceA4Hz: Flow<Double>
+
+    suspend fun setReferenceA4Hz(referenceHz: Double)
+}

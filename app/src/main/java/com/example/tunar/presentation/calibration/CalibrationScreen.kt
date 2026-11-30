@@ -157,7 +157,7 @@ fun CalibrationScreen(
                     FilledTonalIconButton(onClick = { onExpectedChanged(1) }) { Icon(Icons.Filled.Add, "Semitono arriba") }
                 }
                 Text(
-                    "Hacé sonar esta nota con un generador de tonos o una cuerda afinada (referencia A4 = 440 Hz).",
+                    "Hacé sonar esta nota con un generador de tonos o una cuerda afinada.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -270,11 +270,6 @@ fun CalibrationScreen(
                 LabeledSlider("Umbral de silencio (dBFS)", c.silenceThresholdDb, -70f..-30f, decimals = 0) {
                     onConfigChanged(c.copy(silenceThresholdDb = it))
                 }
-                Text(
-                    "Los cambios se aplican también al afinador y quedan guardados en este teléfono.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 TextButton(onClick = onRestoreDefaults, enabled = !c.hasDefaultParameters) {
                     Text("Restablecer valores por defecto")
                 }

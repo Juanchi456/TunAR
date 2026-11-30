@@ -93,8 +93,7 @@ data class TuningProfile(
     }
 
     /** Cambia la referencia, redondeada a 0,1 Hz (la resolución que guarda el código para compartir). */
-    fun withReference(referenceHz: Double): TuningProfile =
-        copy(referenceA4Hz = (referenceHz * 10).roundToLong() / 10.0)
+    fun withReference(referenceHz: Double): TuningProfile = copy(referenceA4Hz = roundReference(referenceHz))
 
     fun withTuningSystem(system: TuningSystem): TuningProfile = copy(tuningSystem = system)
 
@@ -122,5 +121,10 @@ data class TuningProfile(
 
         /** Resolución del ajuste manual: 0,1 céntimos (así exportar e importar da el mismo valor). */
         fun roundCents(cents: Double): Double = (cents * 10).roundToLong() / 10.0
+
+        /** Resolución de la referencia: 0,1 Hz. */
+        fun roundReference(referenceHz: Double): Double = (referenceHz * 10).roundToLong() / 10.0
+
+        fun isValidReference(referenceHz: Double): Boolean = referenceHz in MIN_REFERENCE_HZ..MAX_REFERENCE_HZ
     }
 }

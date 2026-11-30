@@ -2,66 +2,52 @@ package com.example.tunar.presentation.tuner
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.tunar.domain.model.AudioCaptureException
-import com.example.tunar.domain.model.BuiltInPresets
 import com.example.tunar.domain.model.NoteName
 import com.example.tunar.domain.model.Pitch
 import com.example.tunar.domain.model.ProfileName
-import com.example.tunar.domain.model.PitchEstimate
-import com.example.tunar.domain.model.TunerReading
 import com.example.tunar.domain.model.TuningProfile
 import com.example.tunar.domain.model.TuningSystem
 import com.example.tunar.domain.repository.DetectionConfigRepository
+import com.example.tunar.domain.repository.ReferenceTonePlayer
 import com.example.tunar.domain.repository.TuningProfileRepository
 import com.example.tunar.domain.signal.TunedStringsTracker
 import com.example.tunar.domain.usecase.AnalyzePitchUseCase
 import com.example.tunar.domain.usecase.EditProProfileUseCase
 import com.example.tunar.domain.usecase.ObservePitchUseCase
 import com.example.tunar.domain.usecase.SaveProfileUseCase
-import dagger.assisted.Assisted
-import dagger.assisted.AssistedFactory
-import dagger.assisted.AssistedInject
-import dagger.hilt.android.lifecycle.HiltViewModel
 import com.example.tunar.presentation.common.MicPermission
-import com.example.tunar.domain.repository.ReferenceTonePlayer
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.job
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 /**
- * ViewModel de la pantalla del afinador, para el Modo Básico y el Modo Pro.
+ * ViewModel de la pantalla del Modo Pro.
  *
- * Flujo de datos: micrófono → [ObservePitchUseCase] → [AnalyzePitchUseCase] (con el perfil
- * activo) → [TunerUiState] → Compose. El micrófono solo está abierto mientras la UI recolecta
+ * Flujo de datos: micrófono → [ObservePitchUseCase] → [AnalyzePitchUseCase] (con el perfil de
+ * trabajo) → [TunerUiState] → Compose. El micrófono solo está abierto mientras la UI recolecta
  * el estado (`WhileSubscribed`): al salir de la pantalla o pasar a segundo plano se libera.
  *
  * Las cuerdas que quedan afinadas se marcan ([TunedStringsTracker]) hasta que el usuario sale
  * de la pantalla ([onScreenLeft]).
  *
- * Al fijar una cuerda suena su tono de referencia ([ReferenceTonePlayer]). Mientras suena, y un
- * momento después, las lecturas se ignoran: el micrófono escucha el propio tono.
+ * Tocar una cuerda la fija y hace sonar su tono de referencia ([ReferenceTonePlayer]); tocarla
+ * otra vez repite el tono. [onAutoSelected] vuelve a la detección automática. Mientras suena el
+ * tono, y un momento después, las lecturas se ignoran: el micrófono escucha el propio tono.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
-@HiltViewModel(assistedFactory = TunerViewModel.Factory::class)
-class TunerViewModel @AssistedInject constructor(
-    @Assisted private val mode: TunerMode,
-    private val observePitch: ObservePitchUseCase,
+@HiltViewModel
+class TunerViewModel @Inject constructor(
+    observePitch: ObservePitchUseCase,
     private val analyzePitch: AnalyzePitchUseCase,
     private val editProProfile: EditProProfileUseCase,
     private val saveProfile: SaveProfileUseCase,
@@ -69,21 +55,6 @@ class TunerViewModel @AssistedInject constructor(
     detectionConfigRepository: DetectionConfigRepository,
     private val tonePlayer: ReferenceTonePlayer,
 ) : ViewModel() {
-
-    /** El modo (Básico o Pro) lo decide la ruta de navegación al crear el ViewModel. */
-    @AssistedFactory
-    interface Factory {
-        fun create(mode: TunerMode): TunerViewModel
-    }
-
-    /** Lo que llega del micrófono, antes de compararlo con el perfil. */
-    private sealed interface AudioState {
-        data object NeedsPermission : AudioState
-        data object Blocked : AudioState
-        data object Starting : AudioState
-        data class Estimate(val estimate: PitchEstimate) : AudioState
-        data class Failed(val error: Throwable) : AudioState
-    }
 
     /** Tono de referencia. */
     private sealed interface Tone {
@@ -105,8 +76,7 @@ class TunerViewModel @AssistedInject constructor(
         val saveDialog: SaveDialogState? = null,
     )
 
-    private val permission = MutableStateFlow(MicPermission.UNKNOWN)
-    private val retry = MutableStateFlow(0)
+    private val mic = MicSession(observePitch, detectionConfigRepository.config)
     private val local = MutableStateFlow(LocalState())
 
     /** Cuenta las salidas de la pantalla: cada cambio borra las cuerdas marcadas como afinadas. */
@@ -115,57 +85,39 @@ class TunerViewModel @AssistedInject constructor(
     private var trackedVisit = 0
     private var toneJob: Job? = null
 
-    /** RF03: el Modo Básico usa siempre la afinación estándar; el Pro, el perfil de trabajo guardado. */
-    private val profile: Flow<TuningProfile> = when (mode) {
-        TunerMode.BASIC -> flowOf(BuiltInPresets.STANDARD)
-        TunerMode.PRO -> profileRepository.observeActiveProProfile()
-    }
-
-    private val savedProfiles: Flow<List<TuningProfile>> = when (mode) {
-        TunerMode.BASIC -> flowOf(emptyList())
-        TunerMode.PRO -> profileRepository.observeSavedProfiles()
-    }
-
-    private val audio: Flow<AudioState> =
-        combine(permission, retry, detectionConfigRepository.config) { p, _, config -> p to config }
-            .flatMapLatest { (p, config) ->
-                when (p) {
-                    MicPermission.GRANTED -> observePitch(config)
-                        .map<PitchEstimate, AudioState> { AudioState.Estimate(it) }
-                        .onStart { emit(AudioState.Starting) }
-                        .catch { emit(AudioState.Failed(it)) }
-                    MicPermission.PERMANENTLY_DENIED -> flowOf(AudioState.Blocked)
-                    else -> flowOf(AudioState.NeedsPermission)
-                }
-            }
-
     val uiState: StateFlow<TunerUiState> =
-        combine(audio, profile, savedProfiles, local, screenVisit) { audio, profile, saved, local, visit ->
+        combine(
+            mic.state,
+            // RF03: el perfil de trabajo se conserva al cambiar de pantalla y al reabrir la app.
+            profileRepository.observeActiveProProfile(),
+            profileRepository.observeSavedProfiles(),
+            local,
+            screenVisit,
+        ) { audio, profile, saved, local, visit ->
             val locked = local.locked?.takeIf { it in profile.strings.indices }
             val presets = profileRepository.builtInPresets
-            val reading = (audio as? AudioState.Estimate)?.let { analyzePitch(it.estimate, profile, locked) }
+            val reading = (audio as? MicState.Estimate)?.let { analyzePitch(it.estimate, profile, locked) }
             // El rastreador se actualiza solo acá, en el orden en que llegan los cambios.
             if (visit != trackedVisit) {
                 tunedStrings.reset()
                 trackedVisit = visit
             }
-            if (audio is AudioState.Estimate && reading != null && local.tone == Tone.Idle) {
+            if (audio is MicState.Estimate && reading != null && local.tone == Tone.Idle) {
                 tunedStrings.onReading(reading, audio.estimate.sample.capturedAtNanos)
             } else {
                 tunedStrings.interrupt()
             }
             TunerUiState(
-                mode = mode,
                 profile = profile,
                 presets = presets,
                 savedProfiles = saved,
                 // Si varios coinciden, se prefiere el que tiene el nombre del perfil cargado.
                 matchingPreset = (saved + presets).sortedByDescending { it.name == profile.name }
                     .firstOrNull { it.hasSameTuningAs(profile) },
-                display = toneDisplay(audio, local.tone, profile) ?: toDisplay(audio, reading),
+                display = toneDisplay(audio, local.tone, profile) ?: audio.toDisplay(reading),
                 lockedStringIndex = locked,
                 tunedStringIndices = tunedStrings.tunedIndices(profile.strings.indices.map { profile.targetFrequencyHz(it) }),
-                isEditing = local.editing && mode == TunerMode.PRO,
+                isEditing = local.editing,
                 pickerStringIndex = local.picker,
                 message = local.message,
                 saveDialog = local.saveDialog,
@@ -173,15 +125,15 @@ class TunerViewModel @AssistedInject constructor(
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = TunerUiState(mode = mode),
+            initialValue = TunerUiState(),
         )
 
     /**
      * Con el micrófono andando, el tono de referencia reemplaza a las lecturas. Los avisos de
      * permiso, carga y error tienen prioridad y se siguen mostrando.
      */
-    private fun toneDisplay(audio: AudioState, tone: Tone, profile: TuningProfile): TunerDisplay? {
-        if (audio !is AudioState.Estimate) return null
+    private fun toneDisplay(audio: MicState, tone: Tone, profile: TuningProfile): TunerDisplay? {
+        if (audio !is MicState.Estimate) return null
         return when (tone) {
             Tone.Idle -> null
             Tone.Settling -> TunerDisplay.Listening
@@ -196,41 +148,13 @@ class TunerViewModel @AssistedInject constructor(
         }
     }
 
-    private fun toDisplay(audio: AudioState, reading: TunerReading?): TunerDisplay = when (audio) {
-        AudioState.NeedsPermission -> TunerDisplay.NeedsPermission
-        AudioState.Blocked -> TunerDisplay.PermissionBlocked
-        AudioState.Starting -> TunerDisplay.Starting
-        is AudioState.Failed ->
-            if (audio.error is AudioCaptureException.PermissionMissing) TunerDisplay.NeedsPermission
-            else TunerDisplay.Error(audio.error.message ?: audio.error.toString())
-        is AudioState.Estimate -> when (reading) {
-            null, TunerReading.Silence -> TunerDisplay.Listening
-            TunerReading.WeakSignal -> TunerDisplay.WeakSignal
-            is TunerReading.OutOfRange -> TunerDisplay.OutOfRange(reading.frequencyHz)
-            is TunerReading.Detected -> TunerDisplay.Reading(reading)
-        }
-    }
-
     // --- Permiso -------------------------------------------------------------------------
 
-    /** Chequeo al volver a la pantalla: detecta permisos concedidos desde Ajustes o revocados. */
-    fun onPermissionChecked(granted: Boolean) {
-        permission.update { current ->
-            when {
-                granted -> MicPermission.GRANTED
-                current == MicPermission.GRANTED -> MicPermission.DENIED
-                else -> current
-            }
-        }
-    }
+    fun onPermissionChecked(granted: Boolean) = mic.onPermissionChecked(granted)
 
-    fun onPermissionResult(result: MicPermission) {
-        permission.value = result
-    }
+    fun onPermissionResult(result: MicPermission) = mic.onPermissionResult(result)
 
-    fun onRetry() {
-        retry.update { it + 1 }
-    }
+    fun onRetry() = mic.onRetry()
 
     // --- Cuerdas ---------------------------------------------------------------------------
 
@@ -246,23 +170,23 @@ class TunerViewModel @AssistedInject constructor(
     }
 
     /**
-     * Fuera de edición, fija la cuerda y hace sonar su tono de referencia; si ya estaba fijada,
-     * la libera y corta el tono. En edición abre el selector de nota.
+     * Fuera de edición, fija la cuerda y hace sonar su tono de referencia (si ya estaba fijada,
+     * lo repite desde el principio). En edición abre el selector de nota.
      */
     fun onStringTapped(index: Int) {
-        val current = local.value
-        when {
-            current.editing && mode == TunerMode.PRO -> local.update { it.copy(picker = index) }
-            current.locked == index -> {
-                local.update { it.copy(locked = null) }
-                stopTone()
-            }
-            else -> {
-                local.update { it.copy(locked = index) }
-                val profile = uiState.value.profile
-                if (index in profile.strings.indices) playTone(index, profile.targetFrequencyHz(index))
-            }
+        if (local.value.editing) {
+            local.update { it.copy(picker = index) }
+            return
         }
+        local.update { it.copy(locked = index) }
+        val profile = uiState.value.profile
+        if (index in profile.strings.indices) playTone(index, profile.targetFrequencyHz(index))
+    }
+
+    /** Vuelve a la detección automática de la cuerda y corta el tono, si suena. */
+    fun onAutoSelected() {
+        local.update { it.copy(locked = null) }
+        stopTone()
     }
 
     private fun playTone(index: Int, frequencyHz: Double) = replaceTone(Tone.Playing(index)) {
@@ -304,15 +228,13 @@ class TunerViewModel @AssistedInject constructor(
         launchEdit(TunerMessage.InvalidString) { editProProfile.changeString(index, pitch, centsOffset) }
     }
 
-    // --- Modo Pro --------------------------------------------------------------------------
+    // --- Edición ---------------------------------------------------------------------------
 
     fun onToggleEditing() {
-        if (mode != TunerMode.PRO) return
         local.update { it.copy(editing = !it.editing, picker = null) }
     }
 
     fun onPresetSelected(preset: TuningProfile) {
-        if (mode != TunerMode.PRO) return
         local.update { it.copy(locked = null) }
         stopTone()
         viewModelScope.launch { editProProfile.load(preset) }
@@ -345,7 +267,6 @@ class TunerViewModel @AssistedInject constructor(
 
     /** Abre el diálogo con el nombre del perfil cargado, salvo que sea un preset incluido. */
     fun onSaveClicked() {
-        if (mode != TunerMode.PRO) return
         val current = uiState.value.profile.name
         val suggested = current.takeUnless { name -> profileRepository.builtInPresets.any { it.name == name } }.orEmpty()
         local.update { it.copy(saveDialog = SaveDialogState(name = suggested)) }
@@ -383,7 +304,6 @@ class TunerViewModel @AssistedInject constructor(
         local.update { s -> s.copy(saveDialog = s.saveDialog?.let(change)) }
 
     private fun launchEdit(onFailure: TunerMessage, action: suspend () -> Result<TuningProfile>) {
-        if (mode != TunerMode.PRO) return
         viewModelScope.launch {
             action().onFailure { local.update { it.copy(message = onFailure) } }
         }

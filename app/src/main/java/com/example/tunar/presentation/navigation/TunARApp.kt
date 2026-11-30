@@ -26,25 +26,26 @@ import androidx.navigation.compose.rememberNavController
 import com.example.tunar.R
 import com.example.tunar.presentation.calibration.CalibrationRoute
 import com.example.tunar.presentation.calibration.CalibrationViewModel
+import com.example.tunar.presentation.chromatic.ChromaticRoute
+import com.example.tunar.presentation.chromatic.ChromaticViewModel
 import com.example.tunar.presentation.profiles.ProfilesRoute
 import com.example.tunar.presentation.profiles.ProfilesViewModel
-import com.example.tunar.presentation.tuner.TunerMode
 import com.example.tunar.presentation.tuner.TunerRoute
 import com.example.tunar.presentation.tuner.TunerViewModel
 
 object Routes {
-    const val BASIC = "basic"
+    const val CHROMATIC = "chromatic"
     const val PRO = "pro"
     const val CALIBRATION = "calibration"
     const val PROFILES = "profiles"
 }
 
 private enum class TopLevel(val route: String, @StringRes val label: Int, val icon: ImageVector) {
-    BASIC(Routes.BASIC, R.string.nav_basic, Icons.Filled.GraphicEq),
+    CHROMATIC(Routes.CHROMATIC, R.string.nav_chromatic, Icons.Filled.GraphicEq),
     PRO(Routes.PRO, R.string.nav_pro, Icons.Filled.Tune),
 }
 
-/** Raíz de la UI: barra inferior Básico/Pro (RF03) y grafo de navegación. */
+/** Raíz de la UI: barra inferior Cromático/Pro (RF03) y grafo de navegación. */
 @Composable
 fun TunARApp() {
     val navController = rememberNavController()
@@ -76,20 +77,17 @@ fun TunARApp() {
     ) { padding ->
         NavHost(
             navController = navController,
-            startDestination = Routes.BASIC,
+            startDestination = Routes.CHROMATIC,
             modifier = Modifier
                 .padding(padding)
                 .consumeWindowInsets(padding),
         ) {
-            composable(Routes.BASIC) {
-                TunerRoute(
-                    viewModel = hiltViewModel<TunerViewModel, TunerViewModel.Factory> { it.create(TunerMode.BASIC) },
-                    onOpenCalibration = { navController.navigate(Routes.CALIBRATION) },
-                )
+            composable(Routes.CHROMATIC) {
+                ChromaticRoute(viewModel = hiltViewModel<ChromaticViewModel>())
             }
             composable(Routes.PRO) {
                 TunerRoute(
-                    viewModel = hiltViewModel<TunerViewModel, TunerViewModel.Factory> { it.create(TunerMode.PRO) },
+                    viewModel = hiltViewModel<TunerViewModel>(),
                     onOpenCalibration = { navController.navigate(Routes.CALIBRATION) },
                     onOpenProfiles = { navController.navigate(Routes.PROFILES) },
                 )

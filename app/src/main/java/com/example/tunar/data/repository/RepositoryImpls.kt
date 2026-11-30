@@ -7,6 +7,7 @@ import com.example.tunar.domain.model.PitchSample
 import com.example.tunar.domain.model.SampleRateMeasurement
 import com.example.tunar.domain.model.TuningProfile
 import com.example.tunar.domain.repository.AudioRepository
+import com.example.tunar.domain.repository.ChromaticReferenceRepository
 import com.example.tunar.domain.repository.DetectionConfigRepository
 import com.example.tunar.domain.repository.TuningProfileRepository
 import kotlinx.coroutines.flow.Flow
@@ -66,5 +67,18 @@ class InMemoryDetectionConfigRepository(
 
     override suspend fun update(config: DetectionConfig) {
         state.value = config
+    }
+}
+
+/** Referencia del afinador cromático en memoria. Se usa en las pruebas del ViewModel. */
+class InMemoryChromaticReferenceRepository(
+    initial: Double = TuningProfile.DEFAULT_REFERENCE_HZ,
+) : ChromaticReferenceRepository {
+
+    private val state = MutableStateFlow(initial)
+    override val referenceA4Hz: StateFlow<Double> = state.asStateFlow()
+
+    override suspend fun setReferenceA4Hz(referenceHz: Double) {
+        state.value = referenceHz
     }
 }

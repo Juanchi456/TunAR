@@ -165,7 +165,6 @@ fun ProfilesScreen(
         AlertDialog(
             onDismissRequest = onDeleteDismissed,
             title = { Text(stringResource(R.string.profiles_delete_title, profile.name)) },
-            text = { Text(stringResource(R.string.profiles_delete_body)) },
             confirmButton = { TextButton(onClick = onDeleteConfirmed) { Text(stringResource(R.string.delete)) } },
             dismissButton = { TextButton(onClick = onDeleteDismissed) { Text(stringResource(R.string.cancel)) } },
         )
