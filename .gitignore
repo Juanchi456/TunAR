@@ -13,3 +13,20 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Configuración local de Android Studio (dispositivos de cada máquina)
+/.idea/deploymentTargetSelector.xml
+/.idea/deviceManager.xml
+
+# Configuración de Android Studio (propia de cada máquina)
+/.idea/
+
+# Material de trabajo que no forma parte de la entrega
+/CLAUDE.md
+/Documentación/Contexto para Claude.md
+/Documentación/Clases y Definiciones de la catedra/
+/Documentación/TPOA_2026.md
+/Documentación/Devolución y Correcciones.md
+/Documentación/Guion del video.md
+/Documentación/TunAR - Decisiones, criterios y plan Fase 1.md
+/Documentación/Informe final.md
