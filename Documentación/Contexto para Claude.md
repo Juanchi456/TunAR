@@ -23,13 +23,13 @@ Leer junto con:
 
 ## 2. Estado del repositorio
 
-- Rama `fase-1`, pusheada a GitHub hasta `cc4be8c`. `main` tiene solo el proyecto base: falta el PR.
+- Rama `fase-1`, todo commiteado y pusheado a GitHub (último commit: la documentación del cierre de la conversación del 01/12). `main` tiene solo el proyecto base: falta el PR.
 - Commits del 01/12:
   - `1deb957` errores del almacenamiento en «Mis perfiles» y «Descartar»;
   - `b4fce19` umbral de −42 dBFS, `SavedStateHandle` y renombrar perfiles;
   - `abf2364` documentación (estado del repositorio en el contexto);
-  - `cc4be8c` arreglos de la revisión de buenas prácticas.
-- **Sin commitear al cerrar la conversación:** `Pruebas/Informe de pruebas.md` (nuevo), las lecturas 21 a 34 en `Pruebas/Mediciones en dispositivo.md`, este contexto y el documento de decisiones. Preguntar al usuario si los commitea.
+  - `cc4be8c` arreglos de la revisión de buenas prácticas;
+  - `470e0d9` informe de pruebas, lecturas 21 a 34, contexto y documento de decisiones.
 - Commits anteriores relevantes: `4320080` afinador cromático; `0800411` cuerdas en verde y tono de referencia; `bb1fac5` respaldo; `0d82ab9` FastYin y DataStore; `005a699` Room, Hilt y código para compartir; `ad22e21` sistemas de afinación.
 - Algunos archivos de `.idea/` (`vcs.xml`, `misc.xml`, `gradle.xml` y otros) siguen en git aunque estén en el `.gitignore`. Se decidió dejarlo así.
 
