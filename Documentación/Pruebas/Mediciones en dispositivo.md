@@ -52,9 +52,9 @@ Notas:
 - Forma de onda: sierra en las lecturas 1 a 4, 7 y 8; sinusoidal en las lecturas 5, 6 y 9 a 20.
 - Lecturas 9 a 20: el informe no incluye la línea «Tasa medida» porque en esa sesión no se volvió a medir la tasa de muestreo.
 - Lectura 4: la única lectura de «otra nota» apareció al final de la sesión, probablemente al hacer clic para cortar el tono.
-- Lecturas 21 a 34 (2026-12-01): instrumento real, cuerdas al aire, en el mismo teléfono. Bajo de 4 cuerdas (lecturas 21 a 27; el D1 de la lectura 21 es la 4.ª cuerda aflojada) y guitarra (lecturas 28 a 34). La lectura 34 la envió el usuario después de las demás. Condición según la anotó el usuario: «ruido bajo», «silencio» o «ruido moderado (60 dB)».
-- Lecturas 27 y 28 (ruido moderado), nota del usuario: «La app mostraba señal debil cuando no se tocaba».
-- Nota del usuario sobre las lecturas con instrumento real: el instrumento puede no estar afinado del todo y costar que mantenga la afinación. Si una cuerda aparece desafinada siempre hacia el mismo lado, es la cuerda la que está desafinada así, no una falla del algoritmo.
+- Lecturas 21 a 34 (2026-12-01): instrumento real, cuerdas al aire, en el mismo teléfono. Bajo de 4 cuerdas (lecturas 21 a 27; el D1 de la lectura 21 es la 4.ª cuerda aflojada) y guitarra (lecturas 28 a 34). La lectura 34 se tomó después de las demás. Condición anotada en cada sesión: «ruido bajo», «silencio» o «ruido moderado (60 dB)».
+- Lecturas 27 y 28 (ruido moderado): sin tocar, la app mostraba «señal débil».
+- Lecturas con instrumento real: el instrumento puede no estar afinado del todo y costar que mantenga la afinación. Si una cuerda aparece desafinada siempre hacia el mismo lado, es la cuerda la que está desafinada así, no una falla del algoritmo.
 
 Las lecturas 1 a 8 se tomaron con una versión de la app que no registraba la duración de la sesión, las ventanas sin altura ni el nivel de la señal. Desde la lectura 9 el informe los incluye.
 
@@ -702,40 +702,3 @@ Dentro de ±2 ¢: 76.0 % · ±5 ¢: 97.0 % · ±8 ¢: 100.0 %
 Errores de octava: 9.0 % · otra nota: 7.0 %
 Proceso p95: 8.06 ms · pipeline p95: 10.05 ms · latencia estimada p95: 103 ms
 ```
-
-## Mediciones pendientes
-
-Desde la lectura 9: solo onda sinusoidal, emitida por un parlante bluetooth. Las lecturas con onda sierra (1 a 4, 7 y 8) quedan como referencia y no se continúan.
-
-Algoritmo principal: FastYin. YIN se mide solo como control donde se indica. El informe de la app ya incluye la duración, las ventanas con y sin altura, el nivel de la señal y los avisos de «señal poco clara».
-
-**Tono puro (onda sinusoidal, parlante bluetooth, ambiente en silencio)**
-
-Notas elegidas por ser límites del rango o casos de riesgo; se descartan los tonos intermedios (E1, A1, A2, D3, A4).
-- B0 (30,87 Hz) — no medible con tono puro con el equipo disponible. Lecturas 9 (YIN) y 10 (FastYin): el parlante bluetooth no lo reproduce con nivel suficiente (-48,5 dBFS, umbral de silencio -50). Con auriculares de estudio el tono se reproduce, pero el micrófono del teléfono no lo capta. B0 se cubre con el bajo de 5 cuerdas (instrumento real) y, como referencia, con las lecturas 3 y 4 (onda sierra)
-- [x] F#1 (46,25 Hz) — guitarra de 8 cuerdas. Lectura 12
-- [x] E2 (82,41 Hz) — 6.ª cuerda de guitarra. Lectura 13
-- [x] G3 (196,00 Hz) — punto débil de FastYin en el banco sintético. Lecturas 14 (FastYin) y 15 (YIN)
-- [x] E4 (329,63 Hz) — límite superior obligatorio. Lecturas 16 (YIN) y 19 (FastYin)
-- [x] E5 (659,26 Hz) — límite superior deseable. Lecturas 17 (YIN) y 20 (FastYin)
-
-**MPM (para documentar la comparación de los tres algoritmos)**
-- [x] A2 (110,00 Hz) — lectura 18
-- B0 (30,87 Hz) — lectura 11, con la misma fuente insuficiente que las lecturas 9 y 10; no se repite con tono puro
-
-El 2026-12-01 el usuario dio por terminadas las mediciones: lo que no está marcado se descarta y se declara como limitación.
-
-**Instrumento real (cuerdas al aire)** — postergadas el 2026-11-28; hechas en parte el 2026-12-01
-- Guitarra, en silencio (< 35 dB): [x] E2, A2, D3, G3 y B3 (lecturas 29 a 33). [x] E4 con ruido bajo (lectura 34). E5 (1.ª cuerda, traste 12) y E2 con YIN: descartadas (E5 queda cubierta solo con generador, lecturas 17 y 20)
-- Bajo: el usuario tiene un bajo de 4 cuerdas, no de 5. [x] D1 (4.ª cuerda aflojada), E1 con FastYin y con YIN, A1, D2 y G2, con ruido bajo (lecturas 21 a 26). B0 no se alcanza con un bajo de 4 (habría que aflojar 5 semitonos): no se mide con instrumento real
-- Guitarra de 8 cuerdas (F#1): Descartada por el usuario (2026-12-01): no se mide (F#1 queda cubierta solo con generador, lectura 12)
-- Ruido moderado (60 dB medidos): [x] guitarra E2 (lectura 28) y [x] bajo E1 (lectura 27). Guitarra G3 y E4 con ruido: descartadas
-- Guitarra, ruido alto (~70 dB): Descartada por el usuario (2026-12-01): no se mide
-
-**Latencia**
-- Latencia real (30 tonos grabados con la pantalla): Descartada por el usuario (2026-12-01): no se mide. Queda la latencia estimada por la app
-
-**Otras**
-- Referencia 432 Hz: Descartada por el usuario (2026-12-01): no se mide. Queda cubierta por los tests unitarios del cálculo de céntimos con referencia configurable
-- Fuente de audio: no se hace (decisión del usuario, 2026-12-01): no se agrega el selector de fuente en la calibración
-- Segundo teléfono de otra gama: no se hace, no hay un segundo dispositivo disponible (limitación a declarar)

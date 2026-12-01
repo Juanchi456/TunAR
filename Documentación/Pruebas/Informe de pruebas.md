@@ -5,7 +5,7 @@ Datos completos: `Mediciones en dispositivo.md` (lecturas 1 a 34) y `Banco sint�
 
 ## 1. Objetivo
 
-La devolución de la preentrega pidió validar la detección de frecuencias en un dispositivo real, con distintas notas y condiciones de ruido, y definir criterios medibles de precisión, tiempo de respuesta y persistencia. Este informe reúne esas pruebas, las compara con los criterios de calidad (sección 3 de `TunAR - Decisiones, criterios y plan Fase 1.md`) y explica qué se decidió a partir de ellas.
+La devolución de la preentrega pidió validar la detección de frecuencias en un dispositivo real, con distintas notas y condiciones de ruido, y definir criterios medibles de precisión, tiempo de respuesta y persistencia. Este informe reúne esas pruebas, las compara con los criterios de calidad (sección 3) y explica qué se decidió a partir de ellas.
 
 ## 2. Equipamiento y método
 
@@ -103,7 +103,7 @@ Control con YIN (bajo, E1, lectura 23): 42,8 % de lecturas en otra nota (FastYin
 | Guitarra | E2 | +1,01 | 0,91 / 1,12 | 100 % | 3,4 / 0,6 % | 14,6 % |
 | Bajo | E1 | +4,79 | 2,08 / 0,58 | 97,1 % | 0 / 11,8 % | 15,1 % |
 
-El fondo quedó en −44 y −47 dBFS, cerca del umbral de silencio de −42. El usuario observó que, sin tocar, la app mostraba «señal débil» y no valores.
+El fondo quedó en −44 y −47 dBFS, cerca del umbral de silencio de −42. Sin tocar, la app mostraba «señal débil» y no valores.
 
 ### 4.6. Rendimiento y latencia
 
@@ -117,10 +117,10 @@ El fondo quedó en −44 y −47 dBFS, cerca del umbral de silencio de −42. El
   - guardado máximo de 43,6 ms y lectura de los 20 perfiles en 19,5 ms (objetivo < 100 ms);
   - borrado en cascada de las cuerdas;
   - validación del esquema exportado.
-- **En el teléfono:** el usuario verificó que los perfiles se conservan.
+- **En el teléfono:** se verificó que los perfiles se conservan al cerrar y reabrir la app.
 - **Código para compartir:**
   - `ProfileShareCodeTest` cubre exportar e importar con presets, de 4 a 8 cuerdas, los tres sistemas de afinación, ajustes extremos y referencias de 400 a 480 Hz;
-  - el usuario lo probó entre dos dispositivos reales con éxito.
+  - se probó con éxito entre dos teléfonos reales.
 
 ### 4.8. Pruebas automatizadas
 
