@@ -1,7 +1,9 @@
 package com.example.tunar.presentation.profiles
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.tunar.domain.model.ProfileName
 import com.example.tunar.domain.model.ProfileStorageException
 import com.example.tunar.domain.model.TuningProfile
 import com.example.tunar.domain.repository.TuningProfileRepository
@@ -10,6 +12,7 @@ import com.example.tunar.domain.usecase.DeleteProfileUseCase
 import com.example.tunar.domain.usecase.EditProProfileUseCase
 import com.example.tunar.domain.usecase.ExportProfileUseCase
 import com.example.tunar.domain.usecase.ImportProfileUseCase
+import com.example.tunar.domain.usecase.RenameProfileUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -40,6 +43,19 @@ enum class ImportError { NOT_A_CODE, NEWER_VERSION, CORRUPTED, INVALID_CONTENT, 
 
 data class ImportDialogState(val text: String = "", val error: ImportError? = null)
 
+enum class RenameError { EMPTY, TOO_LONG, RESERVED, TAKEN, STORAGE }
+
+/**
+ * Diálogo para renombrar el perfil guardado [profileId]. [takenBy] es el nombre del otro perfil
+ * que ya usa el nombre elegido (con [RenameError.TAKEN]).
+ */
+data class RenameDialogState(
+    val profileId: String,
+    val name: String,
+    val error: RenameError? = null,
+    val takenBy: String? = null,
+)
+
 /**
  * Avisos (snackbar): se borró un perfil (Deshacer), se importó uno (Usar) o no se pudo guardar
  * un cambio.
@@ -55,12 +71,17 @@ data class ProfilesUiState(
     /** Perfil que espera confirmación para borrarse. */
     val deleteCandidate: TuningProfile? = null,
     val importDialog: ImportDialogState? = null,
+    val renameDialog: RenameDialogState? = null,
     val message: ProfilesMessage? = null,
 )
 
 /**
- * Pantalla «Mis perfiles» (RF04 y RF05): cargar, compartir, importar y borrar perfiles.
+ * Pantalla «Mis perfiles» (RF04 y RF05): cargar, renombrar, compartir, importar y borrar perfiles.
  * La lista se observa desde Room: cualquier cambio se refleja sin recargar.
+ *
+ * Lo que el usuario escribió en los diálogos de importar y renombrar se guarda en el
+ * [SavedStateHandle]: si Android cierra el proceso mientras la app está en segundo plano (por
+ * ejemplo, al ir a otra app a copiar un código), al volver el diálogo sigue abierto con el texto.
  *
  * Si no se puede acceder a los perfiles ([ProfileStorageException]), la pantalla muestra el error
  * con «Reintentar»; si falla una escritura, lo avisa y la lista queda como estaba.
@@ -73,15 +94,36 @@ class ProfilesViewModel @Inject constructor(
     private val deleteProfile: DeleteProfileUseCase,
     private val exportProfile: ExportProfileUseCase,
     private val importProfile: ImportProfileUseCase,
+    private val renameProfile: RenameProfileUseCase,
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
 
     private data class LocalState(
         val deleteCandidate: TuningProfile? = null,
         val importDialog: ImportDialogState? = null,
+        val renameDialog: RenameDialogState? = null,
         val message: ProfilesMessage? = null,
     )
 
-    private val local = MutableStateFlow(LocalState())
+    private val local = MutableStateFlow(
+        LocalState(
+            importDialog = savedState.get<String>(KEY_IMPORT_TEXT)?.let { ImportDialogState(text = it) },
+            renameDialog = savedState.get<String>(KEY_RENAME_ID)?.let { id ->
+                RenameDialogState(profileId = id, name = savedState.get<String>(KEY_RENAME_NAME).orEmpty())
+            },
+        ),
+    )
+
+    init {
+        // Los errores y avisos no se guardan: se vuelven a calcular al confirmar.
+        viewModelScope.launch {
+            local.collect { s ->
+                savedState[KEY_IMPORT_TEXT] = s.importDialog?.text
+                savedState[KEY_RENAME_ID] = s.renameDialog?.profileId
+                savedState[KEY_RENAME_NAME] = s.renameDialog?.name
+            }
+        }
+    }
 
     /** Cada «Reintentar» después de un error del almacenamiento vuelve a leer la lista. */
     private val storageRetry = MutableStateFlow(0)
@@ -95,7 +137,7 @@ class ProfilesViewModel @Inject constructor(
 
     val uiState: StateFlow<ProfilesUiState> =
         combine(list, local) { list, local ->
-            ProfilesUiState(list, local.deleteCandidate, local.importDialog, local.message)
+            ProfilesUiState(list, local.deleteCandidate, local.importDialog, local.renameDialog, local.message)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfilesUiState())
 
     /** Carga el perfil en el Modo Pro (la pantalla vuelve al afinador). */
@@ -105,6 +147,51 @@ class ProfilesViewModel @Inject constructor(
 
     /** Texto del código para compartir. */
     fun shareCode(profile: TuningProfile): String = exportProfile(profile)
+
+    // --- Renombrar -----------------------------------------------------------------------
+
+    fun onRenameRequested(profile: TuningProfile) =
+        local.update { it.copy(renameDialog = RenameDialogState(profileId = profile.id, name = profile.name)) }
+
+    fun onRenameTextChanged(name: String) =
+        local.update { s -> s.copy(renameDialog = s.renameDialog?.copy(name = name, error = null, takenBy = null)) }
+
+    fun onRenameDismissed() = local.update { it.copy(renameDialog = null) }
+
+    fun onRenameConfirmed() {
+        val dialog = local.value.renameDialog ?: return
+        val profile = (uiState.value.list as? ProfileList.Loaded)?.profiles?.find { it.id == dialog.profileId }
+        if (profile == null) {
+            // El perfil ya no existe (por ejemplo, se borró): no hay nada que renombrar.
+            onRenameDismissed()
+            return
+        }
+        viewModelScope.launch {
+            val result = try {
+                renameProfile(profile, dialog.name)
+            } catch (e: ProfileStorageException) {
+                updateRenameDialog { it.copy(error = RenameError.STORAGE) }
+                return@launch
+            }
+            when (result) {
+                is RenameProfileUseCase.Result.Renamed -> onRenameDismissed()
+                RenameProfileUseCase.Result.ReservedName -> updateRenameDialog { it.copy(error = RenameError.RESERVED) }
+                is RenameProfileUseCase.Result.NameTaken ->
+                    updateRenameDialog { it.copy(error = RenameError.TAKEN, takenBy = result.existing.name) }
+                is RenameProfileUseCase.Result.InvalidName -> updateRenameDialog {
+                    it.copy(
+                        error = when (result.error) {
+                            ProfileName.Error.EMPTY -> RenameError.EMPTY
+                            ProfileName.Error.TOO_LONG -> RenameError.TOO_LONG
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    private fun updateRenameDialog(change: (RenameDialogState) -> RenameDialogState) =
+        local.update { s -> s.copy(renameDialog = s.renameDialog?.let(change)) }
 
     // --- Borrar --------------------------------------------------------------------------
 
@@ -167,6 +254,12 @@ class ProfilesViewModel @Inject constructor(
                 local.update { it.copy(message = ProfilesMessage.StorageError) }
             }
         }
+    }
+
+    private companion object {
+        const val KEY_IMPORT_TEXT = "import_text"
+        const val KEY_RENAME_ID = "rename_profile_id"
+        const val KEY_RENAME_NAME = "rename_name"
     }
 
     private fun ProfileShareCode.DecodeError.toUi(): ImportError = when (this) {

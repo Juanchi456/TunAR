@@ -7,6 +7,7 @@ import com.example.tunar.domain.share.ProfileShareCode
 import com.example.tunar.domain.usecase.DeleteProfileUseCase
 import com.example.tunar.domain.usecase.EditProProfileUseCase
 import com.example.tunar.domain.usecase.ImportProfileUseCase
+import com.example.tunar.domain.usecase.RenameProfileUseCase
 import com.example.tunar.domain.usecase.SaveProfileUseCase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -77,6 +78,45 @@ class ProfileLibraryTest {
         val invalid = import("cualquier cosa") as ImportProfileUseCase.Result.Invalid
         assertEquals(ProfileShareCode.DecodeError.NotACode, invalid.error)
         assertEquals(3, savedNames().size)
+    }
+
+    @Test
+    fun `renombrar conserva el id y el contenido, valida el nombre y no pisa otro perfil`() = runTest {
+        val rename = RenameProfileUseCase(repo, edit)
+        edit.load(BuiltInPresets.DROP_D)
+        save("Uno")
+        save("Dos")
+        val uno = repo.findSavedByName("Uno")!!
+
+        assertEquals(RenameProfileUseCase.Result.ReservedName, rename(uno, "drop d"))
+        assertTrue(rename(uno, "  ") is RenameProfileUseCase.Result.InvalidName)
+        val taken = rename(uno, "dos") as RenameProfileUseCase.Result.NameTaken
+        assertEquals("Dos", taken.existing.name)
+
+        val renamed = rename(uno, "  Drop   D grave ") as RenameProfileUseCase.Result.Renamed
+        assertEquals("Drop D grave", renamed.profile.name)
+        assertEquals(uno.id, renamed.profile.id)
+        assertTrue(renamed.profile.hasSameTuningAs(uno))
+        assertEquals(listOf("Dos", "Drop D grave"), savedNames().sorted())
+
+        // Cambiar solo mayúsculas del propio nombre está permitido.
+        val cased = rename(renamed.profile, "drop d GRAVE") as RenameProfileUseCase.Result.Renamed
+        assertEquals("drop d GRAVE", cased.profile.name)
+    }
+
+    @Test
+    fun `renombrar el perfil cargado en el Modo Pro le cambia el nombre al perfil de trabajo`() = runTest {
+        val rename = RenameProfileUseCase(repo, edit)
+        edit.load(BuiltInPresets.OPEN_D)
+        save("Slide")
+        save("Otro") // el perfil de trabajo ahora conserva «Otro»
+        edit.load(repo.findSavedByName("Slide")!!)
+
+        rename(repo.findSavedByName("Otro")!!, "Otro nuevo")
+        assertEquals("Slide", repo.getActiveProProfile().name)
+
+        rename(repo.findSavedByName("Slide")!!, "Slide abierto")
+        assertEquals("Slide abierto", repo.getActiveProProfile().name)
     }
 
     @Test

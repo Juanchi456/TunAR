@@ -15,10 +15,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Share
@@ -51,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.tunar.R
+import com.example.tunar.domain.model.ProfileName
 import com.example.tunar.domain.model.TuningProfile
 import com.example.tunar.presentation.tuner.components.StateMessage
 import com.example.tunar.presentation.tuner.components.profileSummary
@@ -78,6 +83,10 @@ fun ProfilesRoute(
             context.startActivity(Intent.createChooser(send, shareTitle))
         },
         onDeleteRequested = viewModel::onDeleteRequested,
+        onRenameRequested = viewModel::onRenameRequested,
+        onRenameTextChanged = viewModel::onRenameTextChanged,
+        onRenameConfirmed = viewModel::onRenameConfirmed,
+        onRenameDismissed = viewModel::onRenameDismissed,
         onDeleteConfirmed = viewModel::onDeleteConfirmed,
         onDeleteDismissed = viewModel::onDeleteDismissed,
         onImportClicked = viewModel::onImportClicked,
@@ -98,6 +107,10 @@ fun ProfilesScreen(
     onLoad: (TuningProfile) -> Unit = {},
     onShare: (TuningProfile) -> Unit = {},
     onDeleteRequested: (TuningProfile) -> Unit = {},
+    onRenameRequested: (TuningProfile) -> Unit = {},
+    onRenameTextChanged: (String) -> Unit = {},
+    onRenameConfirmed: () -> Unit = {},
+    onRenameDismissed: () -> Unit = {},
     onDeleteConfirmed: () -> Unit = {},
     onDeleteDismissed: () -> Unit = {},
     onImportClicked: () -> Unit = {},
@@ -165,7 +178,7 @@ fun ProfilesScreen(
                 ProfileList.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 is ProfileList.Loaded ->
                     if (list.profiles.isEmpty()) EmptyProfiles(onImportClicked, Modifier.align(Alignment.Center))
-                    else ProfileItems(list.profiles, onLoad, onShare, onDeleteRequested)
+                    else ProfileItems(list.profiles, onLoad, onRenameRequested, onShare, onDeleteRequested)
                 ProfileList.Unavailable -> Column(
                     modifier = Modifier
                         .align(Alignment.Center)
@@ -196,12 +209,17 @@ fun ProfilesScreen(
     state.importDialog?.let { dialog ->
         ImportDialog(dialog, onImportTextChanged, onImportConfirmed, onImportDismissed)
     }
+
+    state.renameDialog?.let { dialog ->
+        RenameDialog(dialog, onRenameTextChanged, onRenameConfirmed, onRenameDismissed)
+    }
 }
 
 @Composable
 private fun ProfileItems(
     profiles: List<TuningProfile>,
     onLoad: (TuningProfile) -> Unit,
+    onRename: (TuningProfile) -> Unit,
     onShare: (TuningProfile) -> Unit,
     onDelete: (TuningProfile) -> Unit,
 ) {
@@ -220,6 +238,9 @@ private fun ProfileItems(
                 supportingContent = { Text(profileSummary(profile)) },
                 trailingContent = {
                     Row {
+                        IconButton(onClick = { onRename(profile) }) {
+                            Icon(Icons.Filled.Edit, stringResource(R.string.profiles_rename, profile.name))
+                        }
                         IconButton(onClick = { onShare(profile) }) {
                             Icon(Icons.Filled.Share, stringResource(R.string.profiles_share, profile.name))
                         }
@@ -303,6 +324,47 @@ private fun ImportDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+@Composable
+private fun RenameDialog(
+    state: RenameDialogState,
+    onTextChanged: (String) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.rename_title)) },
+        text = {
+            OutlinedTextField(
+                value = state.name,
+                onValueChange = onTextChanged,
+                label = { Text(stringResource(R.string.save_name_label)) },
+                isError = state.error != null,
+                supportingText = state.error?.let { error -> { Text(renameErrorText(error, state.takenBy)) } },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onConfirm() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, enabled = state.name.isNotBlank()) {
+                Text(stringResource(R.string.rename_confirm))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun renameErrorText(error: RenameError, takenBy: String?): String = when (error) {
+    RenameError.EMPTY -> stringResource(R.string.save_error_empty)
+    RenameError.TOO_LONG -> stringResource(R.string.save_error_too_long, ProfileName.MAX_LENGTH)
+    RenameError.RESERVED -> stringResource(R.string.save_error_reserved)
+    RenameError.TAKEN -> stringResource(R.string.save_replace_warning, takenBy.orEmpty())
+    RenameError.STORAGE -> stringResource(R.string.import_error_storage)
 }
 
 @Composable

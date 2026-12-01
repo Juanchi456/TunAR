@@ -1,6 +1,6 @@
 # TunAR – Decisiones, criterios de calidad y plan de la Fase 1
 
-Última actualización: 2026-11-30
+Última actualización: 2026-12-01
 
 ## 1. Resumen de la devolución del docente y su estado
 
@@ -79,6 +79,8 @@ Los umbrales son propuestas, a ratificar tras la primera ronda de mediciones.
 - La configuración de detección (resultado de la calibración) se guarda con Preferences DataStore: son pocos valores de configuración del dispositivo, no datos estructurados, y no viajan con los perfiles. Por la misma razón quedan fuera del respaldo de Android y de la transferencia a un teléfono nuevo; los perfiles sí se respaldan.
 - La referencia del afinador cromático también se guarda con DataStore, pero en otro archivo (`user_preferences`): es una preferencia del usuario y no depende del teléfono, así que sí entra en el respaldo.
 - YIN mide períodos hasta la mitad del buffer: para B0 a 44,1 kHz hace falta un buffer de al menos 4096 muestras (~93 ms). Cálculo propio, a confirmar.
+- Umbral de silencio (01/12): −42 dBFS en lugar de −50. Con −50, el B0 con tono puro (−48,5 dBFS) pasó como señal y la app mostró valores erróneos en lugar de «señal débil»; el F#1 a −31,6 dBFS se leyó bien. Es provisional: se confirma con el bajo de 5 cuerdas. Las configuraciones ya guardadas con el −50 anterior pasan a −42.
+- La fuente de audio no se elige en la calibración: es UNPROCESSED si el equipo la declara y si no VOICE_RECOGNITION.
 - La tasa de muestreo real puede diferir de la nominal, lo que genera un error constante en céntimos. La calibración mide y corrige ese factor.
 - Para Android, TarsosDSP se incorpora como JAR en `/app/libs/`; resolver en el paso 1.
 

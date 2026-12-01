@@ -30,6 +30,7 @@ import com.example.tunar.domain.usecase.EditProProfileUseCase
 import com.example.tunar.domain.usecase.ExportProfileUseCase
 import com.example.tunar.domain.usecase.ImportProfileUseCase
 import com.example.tunar.domain.usecase.ObservePitchUseCase
+import com.example.tunar.domain.usecase.RenameProfileUseCase
 import com.example.tunar.domain.usecase.SaveProfileUseCase
 import dagger.Module
 import dagger.Provides
@@ -154,6 +155,10 @@ object AppModule {
     @Provides
     fun provideSaveProfile(repo: TuningProfileRepository): SaveProfileUseCase =
         SaveProfileUseCase(repo, ::newProfileId)
+
+    @Provides
+    fun provideRenameProfile(repo: TuningProfileRepository, edit: EditProProfileUseCase): RenameProfileUseCase =
+        RenameProfileUseCase(repo, edit)
 
     @Provides
     fun provideDeleteProfile(repo: TuningProfileRepository): DeleteProfileUseCase = DeleteProfileUseCase(repo)

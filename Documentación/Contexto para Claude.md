@@ -7,7 +7,7 @@ Leer junto con:
 - `TunAR - Decisiones, criterios y plan Fase 1.md`: decisiones, criterios de calidad y plan.
 - `Pruebas/Mediciones en dispositivo.md`: datos medidos.
 
-Última actualización: 2026-12-01 (errores del almacenamiento en «Mis perfiles» y en «Descartar»).
+Última actualización: 2026-12-01 (errores del almacenamiento, umbral de silencio de −42 dBFS, `SavedStateHandle` y renombrar perfiles).
 
 ## 1. Preferencias del usuario
 
@@ -21,7 +21,7 @@ Leer junto con:
 
 ## 2. Estado del repositorio
 
-- Rama `fase-1`, pusheada a GitHub el 01/12 (hasta `d7fa0ef`). Los arreglos del 01/12 (errores del almacenamiento en «Mis perfiles» y «Descartar») quedan sin commitear hasta que el usuario lo pida. Commits anteriores:
+- Rama `fase-1`, pusheada a GitHub el 01/12 (hasta `d7fa0ef`). Commit local `1deb957` (errores del almacenamiento en «Mis perfiles» y «Descartar»), sin pushear. El umbral de −42 dBFS, `SavedStateHandle` y renombrar perfiles quedan sin commitear hasta que el usuario lo pida. Commits anteriores:
   - `bb1fac5` Respaldo: excluir la configuración de detección del backup y la transferencia.
   - `0d82ab9` Calibración: FastYin por defecto y configuración guardada con DataStore.
   - `005a699` Persistencia: Room para perfiles, Hilt y código para compartir (RF04 y RF05).
@@ -48,7 +48,7 @@ Todos están implementados.
   - `TuningProfile` (inmutable): 4 a 8 cuerdas, referencia 400–480 Hz redondeada a 0,1, sistema, tónica y ajuste manual por cuerda de ±50 ¢ con resolución 0,1.
   - `TuningSystem`: temperamento igual, justa y pitagórica, como tablas de razones.
   - `ProfileName`: reglas del nombre.
-  - `DetectionConfig`: **FastYin por defecto**.
+  - `DetectionConfig`: **FastYin por defecto**; umbral de silencio de **−42 dBFS** (01/12, antes −50).
 - Lógica musical y de señal: `TuningMath`, presets Estándar/Drop D/Open D, `PitchSignalFilter`, `CalibrationStats`.
 - Casos de uso:
   - `AnalyzePitchUseCase`: tolerancia ±5 ¢, contra las cuerdas del perfil (Modo Pro).
@@ -87,8 +87,15 @@ Todos están implementados.
   - Botón «Guardar»: diálogo con nombre, validación y confirmación de reemplazo.
   - Selector de afinación con «Incluidos», «Mis perfiles» y «Administrar perfiles…».
 - Pantalla **Mis perfiles**:
-  - Cargar, compartir con el menú de Android, importar pegando el código y borrar con confirmación y deshacer.
+  - Cargar, renombrar, compartir con el menú de Android, importar pegando el código y borrar con confirmación y deshacer.
+  - Renombrar (01/12, `RenameProfileUseCase`): ícono de lápiz en cada perfil y diálogo con el nombre actual. Conserva id, contenido y fecha de creación. Mismas reglas que al guardar, pero si el nombre es de otro perfil guardado lo rechaza («Ya hay un perfil llamado «X».») en lugar de ofrecer reemplazarlo: renombrar no borra nada. Cambiar solo mayúsculas del propio nombre está permitido. Si el perfil de trabajo del Pro se había cargado de ese perfil, también cambia de nombre (`EditProProfileUseCase.followRename`), así el selector y «Guardar» muestran el nombre nuevo.
   - Estado de carga y estado vacío.
+- **Estado ante la muerte del proceso (01/12, `SavedStateHandle`):**
+  - Modo Pro: cuerda fijada, modo edición, cuerda en edición (selector de nota abierto) y nombre escrito en el diálogo de guardar.
+  - Mis perfiles: texto del diálogo de importar y el diálogo de renombrar (id del perfil y nombre escrito).
+  - No se guardan el tono, los avisos ni los errores de los diálogos: se recalculan al confirmar. El cromático no lo necesita (su referencia está en DataStore).
+  - Cada ViewModel parte del `SavedStateHandle` y copia ahí sus claves cada vez que cambia su estado local.
+  - Verificado en el emulador: con la app en segundo plano, `am kill` y volver a abrirla recupera el modo edición, la cuerda fijada y los diálogos de guardar y renombrar con el texto.
 - Pantalla **Calibración** (ícono de matraz del Modo Pro): informe copiable y «Restablecer valores por defecto».
 - Textos (30/11): se recortaron las oraciones de más (explicaciones y consejos que repetían lo obvio). El diálogo de borrar perfil quedó solo con título y botones. El usuario eligió conservar `permission_body`, `permission_blocked_body`, `save_error_reserved`, `import_error_newer`, `hint_locked`, los textos de `profiles_empty_body`, `msg_invalid_string` y las pistas de una línea. Preferencia: textos cortos, sin la oración extra típica de un LLM.
 
@@ -116,7 +123,7 @@ Todos están implementados.
 - **Informe de cierres** (01/12): `CrashLogRepository` ignora los errores de archivos (`IOException`, `SecurityException`) al leer, borrar y marcar. Si no puede descartar, el informe se vuelve a ofrecer al abrir la app, pero no la cierra.
 
 **Tests:**
-- 104 unitarios (63 + 14 del 29/11 + 10 del 30/11: `AnalyzeNoteUseCaseTest`, `ChromaticViewModelTest`, `ChromaticReferenceStoreTest` + 9 del informe de cierres: `CrashLogRepositoryTest`, `CrashReportViewModelTest` + 3 de errores del almacenamiento en `TunerViewModelTest` + 5 del 01/12: `ProfilesViewModelTest` y la carpeta sin escritura en `CrashLogRepositoryTest`). El repositorio *fake* que falla (`FlakyProfiles`) está en `test/.../presentation/FlakyProfiles.kt`, compartido por los tests de los ViewModels:
+- Unitarios (63 + 14 del 29/11 + 10 del 30/11: `AnalyzeNoteUseCaseTest`, `ChromaticViewModelTest`, `ChromaticReferenceStoreTest` + 9 del informe de cierres: `CrashLogRepositoryTest`, `CrashReportViewModelTest` + 3 de errores del almacenamiento en `TunerViewModelTest` + 5 del 01/12: `ProfilesViewModelTest` y la carpeta sin escritura en `CrashLogRepositoryTest` + 7 del 01/12: renombrar en `ProfileLibraryTest` y `ProfilesViewModelTest`, `SavedStateHandle` en `TunerViewModelTest` y `ProfilesViewModelTest`, y la migración del umbral en `DetectionConfigStoreTest`). En total, 111. El repositorio *fake* que falla (`FlakyProfiles`) está en `test/.../presentation/FlakyProfiles.kt`, compartido por los tests de los ViewModels:
   - dominio, sistemas de afinación, código para compartir y biblioteca de perfiles;
   - DataStore, sobre un archivo temporal real;
   - ViewModel con repositorio *fake*;
@@ -160,6 +167,7 @@ Todos están implementados.
 
 **Configuración de detección:**
 - Si nunca se calibró, no hay nada guardado y rigen los valores por defecto del código.
+- Umbral de silencio (01/12): −42 dBFS, elegido por el usuario entre −48 (donde el B0 con tono puro mostró valores erróneos) y −31,6 (donde el F#1 se leyó bien). Provisional: se confirma con el bajo de 5 cuerdas. Las claves pasaron a la versión 2: una configuración guardada en la versión 1 con −50 (el valor por defecto de entonces) pasa a −42; cualquier otro valor se respeta.
 - Al cambiar algo en la calibración se guarda la configuración completa.
 - «Restablecer» conserva la corrección de tasa medida.
 
@@ -190,9 +198,9 @@ Datos completos en `Pruebas/Mediciones en dispositivo.md` (20 lecturas, Samsung 
 - Confirmado por el usuario el 01/12: la persistencia con Room funciona en el teléfono y el código para compartir se pasó bien entre dos dispositivos distintos.
 1. Opcional: correr los tests de Room en el teléfono para tener los tiempos reales de guardado y lectura (`ANDROID_SERIAL=R5CY845Q86T`, solo con su OK). Hoy los tiempos son del emulador.
 
-**Decisiones de la app que esperan el visto bueno del usuario:**
-4. **Nivel mínimo de señal** para mostrar una lectura, entre −48 dBFS (donde falló B0) y −31,6 dBFS (donde F#1 anduvo bien). Sirve para cumplir el criterio de «señal débil» en lugar de mostrar un valor erróneo.
-5. **Selector de fuente de audio en la calibración** (VOICE_RECOGNITION / UNPROCESSED / MIC), para comparar el nivel en los graves.
+**Decisiones de la app (resueltas el 01/12):**
+- Nivel mínimo de señal: −42 dBFS (implementado). Falta confirmarlo con el bajo de 5 cuerdas.
+- Selector de fuente de audio en la calibración: **no se hace** (decisión del usuario). Queda como limitación: la fuente es UNPROCESSED si el equipo la declara y si no VOICE_RECOGNITION.
 
 **Afinador cromático (30/11, falta probarlo en el teléfono):** en el emulador se verificó la pantalla, la referencia guardada al reabrir y, en el Pro, fijar, repetir el tono y el botón de automático. La lectura con sonido real solo está cubierta por los tests.
 
@@ -200,11 +208,10 @@ Datos completos en `Pruebas/Mediciones en dispositivo.md` (20 lecturas, Samsung 
 - Escucharlo en el parlante del teléfono, sobre todo los graves (B0, E1).
 - Mencionarlo en el documento de la preentrega como mejora de RF01 (feedback del sistema).
 
-**Mejoras opcionales propuestas (sin decidir):**
-- Que TunAR aparezca en el menú «Compartir» de Android, para importar un código sin copiar y pegar.
-- Renombrar un perfil guardado. Hoy guardarlo con otro nombre crea uno nuevo.
-- `SavedStateHandle` para el estado de la pantalla (cuerda fijada, modo edición). Los datos ya se guardan.
-- Tests instrumentados de la interfaz.
+**Mejoras opcionales:**
+- Hechas el 01/12: renombrar perfiles y `SavedStateHandle`.
+- Descartada por el usuario el 01/12: que TunAR aparezca en el menú «Compartir» de Android.
+- Sin decidir: tests instrumentados de la interfaz.
 
 **Mediciones postergadas por el usuario:** instrumento real (guitarra, bajo de 5, 8 cuerdas), ruido moderado y alto, latencia real (30 tonos grabando la pantalla) y referencia de 432 Hz. Con instrumento real también se decide si bajar la tolerancia del Modo Pro.
 

@@ -109,6 +109,9 @@
     <string name="back">Volver</string>
     <string name="profiles_hint">Tocá un perfil para usarlo en el Modo Pro.</string>
     <string name="profiles_load">Usar en el Modo Pro</string>
+    <string name="profiles_rename">Renombrar %1$s</string>
+    <string name="rename_title">Renombrar perfil</string>
+    <string name="rename_confirm">Renombrar</string>
     <string name="profiles_share">Compartir %1$s</string>
     <string name="profiles_delete">Borrar %1$s</string>
     <string name="profiles_storage_error_title">No se pudieron cargar tus perfiles</string>

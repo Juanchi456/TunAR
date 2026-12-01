@@ -3,6 +3,7 @@ package com.example.tunar.data
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -74,6 +75,27 @@ class DetectionConfigStoreTest {
 
         val reopened = DataStoreDetectionConfigRepository(open(file))
         assertEquals(custom, reopened.config.first())
+    }
+
+    @Test
+    fun `una configuracion de la version 1 con el umbral viejo pasa a -42 y otro umbral se respeta`() = runBlocking {
+        val store = open(newFile())
+        store.edit {
+            it[intPreferencesKey("schema_version")] = 1
+            it[stringPreferencesKey("algorithm")] = "YIN"
+            it[doublePreferencesKey("silence_threshold_db")] = -50.0
+        }
+        val migrated = DataStoreDetectionConfigRepository(store).config.first()
+        assertEquals(-42.0, migrated.silenceThresholdDb, 0.0)
+        assertEquals(PitchAlgorithm.YIN, migrated.algorithm)
+
+        store.edit { it[doublePreferencesKey("silence_threshold_db")] = -55.0 }
+        assertEquals(-55.0, DataStoreDetectionConfigRepository(store).config.first().silenceThresholdDb, 0.0)
+
+        // Guardado en la versión 2, un −50 elegido a mano ya no se cambia.
+        val repo = DataStoreDetectionConfigRepository(store)
+        repo.update(DetectionConfig(silenceThresholdDb = -50.0))
+        assertEquals(-50.0, repo.config.first().silenceThresholdDb, 0.0)
     }
 
     @Test

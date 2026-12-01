@@ -1,5 +1,6 @@
 package com.example.tunar.presentation
 
+import androidx.lifecycle.SavedStateHandle
 import com.example.tunar.data.repository.InMemoryDetectionConfigRepository
 import com.example.tunar.data.repository.InMemoryTuningProfileRepository
 import com.example.tunar.domain.model.AudioCaptureException
@@ -98,7 +99,10 @@ class TunerViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel(repository: TuningProfileRepository = profiles) = TunerViewModel(
+    private fun viewModel(
+        repository: TuningProfileRepository = profiles,
+        savedState: SavedStateHandle = SavedStateHandle(),
+    ) = TunerViewModel(
         observePitch = ObservePitchUseCase(audio),
         analyzePitch = AnalyzePitchUseCase(),
         editProProfile = EditProProfileUseCase(repository),
@@ -106,6 +110,7 @@ class TunerViewModelTest {
         profileRepository = repository,
         detectionConfigRepository = InMemoryDetectionConfigRepository(),
         tonePlayer = tone,
+        savedState = savedState,
     )
 
     private fun pitched(hz: Double) = PitchSample(hz, 0.95, -20.0, 0L, 0L)
@@ -365,6 +370,37 @@ class TunerViewModelTest {
         assertEquals(1, reading.targetStringIndex)
         assertEquals(-500.0, reading.centsFromTarget, 1e-6)
     }
+
+    @Test
+    fun `la cuerda fijada, la edicion y el nombre a guardar se recuperan si Android cierra el proceso`() =
+        runTest(dispatcher) {
+            val savedState = SavedStateHandle()
+            val before = viewModel(savedState = savedState)
+            backgroundScope.launch { before.uiState.collect {} }
+            before.onStringTapped(2)
+            before.onToggleEditing()
+            before.onStringTapped(4) // en edición abre el selector de la cuerda
+            before.onSaveClicked()
+            before.onSaveNameChanged("Mi afinación")
+
+            // Un ViewModel nuevo con el mismo SavedStateHandle es lo que pasa al recrear el proceso.
+            val after = viewModel(savedState = savedState)
+            backgroundScope.launch { after.uiState.collect {} }
+            val state = after.uiState.value
+            assertEquals(2, state.lockedStringIndex)
+            assertTrue(state.isEditing)
+            assertEquals(4, state.pickerStringIndex)
+            assertEquals("Mi afinación", state.saveDialog?.name)
+
+            after.onAutoSelected()
+            after.onToggleEditing()
+            after.onSaveDismissed()
+            val cleared = viewModel(savedState = savedState)
+            backgroundScope.launch { cleared.uiState.collect {} }
+            assertEquals(null, cleared.uiState.value.lockedStringIndex)
+            assertFalse(cleared.uiState.value.isEditing)
+            assertEquals(null, cleared.uiState.value.saveDialog)
+        }
 
     @Test
     fun `si no se pueden leer los perfiles muestra el error sin abrir el microfono y reintentar lo resuelve`() =

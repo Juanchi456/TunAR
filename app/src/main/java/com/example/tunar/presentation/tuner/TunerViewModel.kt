@@ -1,5 +1,6 @@
 package com.example.tunar.presentation.tuner
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.tunar.domain.model.NoteName
@@ -67,6 +68,7 @@ class TunerViewModel @Inject constructor(
     private val profileRepository: TuningProfileRepository,
     detectionConfigRepository: DetectionConfigRepository,
     private val tonePlayer: ReferenceTonePlayer,
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
 
     /** Tono de referencia. */
@@ -96,7 +98,31 @@ class TunerViewModel @Inject constructor(
     )
 
     private val mic = MicSession(observePitch, detectionConfigRepository.config)
-    private val local = MutableStateFlow(LocalState())
+    /**
+     * Si Android cierra el proceso con la app en segundo plano, al volver se recuperan del
+     * [SavedStateHandle] la cuerda fijada, el modo edición, la cuerda en edición y el nombre que
+     * se estaba escribiendo al guardar. El perfil no hace falta: está en Room. El tono, los
+     * avisos y los errores de los diálogos no se guardan.
+     */
+    private val local = MutableStateFlow(
+        LocalState(
+            locked = savedState[KEY_LOCKED],
+            editing = savedState[KEY_EDITING] ?: false,
+            picker = savedState[KEY_PICKER],
+            saveDialog = savedState.get<String>(KEY_SAVE_NAME)?.let { SaveDialogState(name = it) },
+        ),
+    )
+
+    init {
+        viewModelScope.launch {
+            local.collect { s ->
+                savedState[KEY_LOCKED] = s.locked
+                savedState[KEY_EDITING] = s.editing
+                savedState[KEY_PICKER] = s.picker
+                savedState[KEY_SAVE_NAME] = s.saveDialog?.name
+            }
+        }
+    }
 
     /** Cada «Reintentar» después de un error del almacenamiento vuelve a leer los perfiles. */
     private val storageRetry = MutableStateFlow(0)
@@ -362,6 +388,11 @@ class TunerViewModel @Inject constructor(
     }
 
     private companion object {
+        const val KEY_LOCKED = "locked_string"
+        const val KEY_EDITING = "editing"
+        const val KEY_PICKER = "picker_string"
+        const val KEY_SAVE_NAME = "save_name"
+
         /** Margen para no cerrar y reabrir el micrófono en una rotación de pantalla. */
         const val STOP_TIMEOUT_MILLIS = 1_000L
 

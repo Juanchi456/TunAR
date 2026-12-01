@@ -24,6 +24,15 @@ class EditProProfileUseCase(private val repository: TuningProfileRepository) {
     /** Carga un preset o un perfil guardado como perfil de trabajo. */
     suspend fun load(profile: TuningProfile) = mutex.withLock { repository.setActiveProProfile(profile) }
 
+    /**
+     * Si el perfil de trabajo se cargó del perfil guardado [oldName] (conserva su nombre), pasa a
+     * llamarse [newName]: así, al guardarlo después, se propone el nombre nuevo.
+     */
+    suspend fun followRename(oldName: String, newName: String) = mutex.withLock {
+        val current = repository.getActiveProProfile()
+        if (current.name == oldName) repository.setActiveProProfile(current.copy(name = newName))
+    }
+
     /** Cambia la nota y el ajuste manual de una cuerda en una sola edición. */
     suspend fun changeString(index: Int, pitch: Pitch, centsOffset: Double): Result<TuningProfile> =
         edit { it.withStringPitch(index, pitch).withStringCents(index, centsOffset) }

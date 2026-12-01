@@ -23,6 +23,10 @@ enum class PitchAlgorithm(val label: String, val defaultThreshold: Double) {
  *        100 % de lecturas dentro de ±2 ¢ con generador) con la mitad del tiempo de proceso
  *        (p95 de 8–10 ms contra 16–18 ms, sobre un hop de 23,2 ms). Ver `Pruebas/Mediciones en dispositivo.md`.
  * @param hopSize muestras nuevas entre dos detecciones consecutivas (ventana deslizante).
+ * @param silenceThresholdDb nivel por debajo del cual una ventana cuenta como silencio («señal
+ *        débil») y no se muestra. −42 dBFS desde el 01/12: con −50 el B0 con tono puro llegó a
+ *        −48,5 dBFS y la app mostró valores erróneos; el F#1 a −31,6 dBFS se leyó bien. Valor
+ *        provisional, a confirmar con el bajo de 5 cuerdas.
  * @param sampleRateCorrection factor medido (tasa real / tasa nominal). Corrige el error
  *        constante en céntimos que produce un reloj de audio que no coincide con el nominal.
  */
@@ -33,7 +37,7 @@ data class DetectionConfig(
     val hopSize: Int = 1024,
     val algorithmThreshold: Double = algorithm.defaultThreshold,
     val minProbability: Double = 0.80,
-    val silenceThresholdDb: Double = -50.0,
+    val silenceThresholdDb: Double = DEFAULT_SILENCE_THRESHOLD_DB,
     val sampleRateCorrection: Double = 1.0,
 ) {
     init {
@@ -49,6 +53,10 @@ data class DetectionConfig(
 
     /** Frecuencia más baja que el algoritmo puede medir con este buffer (período ≤ buffer/2). */
     val lowestMeasurableHz: Double get() = sampleRate / (bufferSize / 2.0)
+
+    companion object {
+        const val DEFAULT_SILENCE_THRESHOLD_DB = -42.0
+    }
 }
 
 /**

@@ -1,14 +1,17 @@
 package com.example.tunar.presentation
 
+import androidx.lifecycle.SavedStateHandle
 import com.example.tunar.domain.model.BuiltInPresets
 import com.example.tunar.domain.usecase.DeleteProfileUseCase
 import com.example.tunar.domain.usecase.EditProProfileUseCase
 import com.example.tunar.domain.usecase.ExportProfileUseCase
 import com.example.tunar.domain.usecase.ImportProfileUseCase
+import com.example.tunar.domain.usecase.RenameProfileUseCase
 import com.example.tunar.presentation.profiles.ImportError
 import com.example.tunar.presentation.profiles.ProfileList
 import com.example.tunar.presentation.profiles.ProfilesMessage
 import com.example.tunar.presentation.profiles.ProfilesViewModel
+import com.example.tunar.presentation.profiles.RenameError
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -24,7 +27,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/** «Mis perfiles» ante errores del almacenamiento: la app avisa y no se cierra. */
+/** «Mis perfiles»: renombrar, recuperar los diálogos y avisar los errores del almacenamiento sin cerrarse. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfilesViewModelTest {
 
@@ -39,12 +42,16 @@ class ProfilesViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = ProfilesViewModel(
+    private val editPro = EditProProfileUseCase(profiles)
+
+    private fun viewModel(savedState: SavedStateHandle = SavedStateHandle()) = ProfilesViewModel(
         repository = profiles,
-        editProProfile = EditProProfileUseCase(profiles),
+        editProProfile = editPro,
         deleteProfile = DeleteProfileUseCase(profiles),
         exportProfile = ExportProfileUseCase(),
         importProfile = ImportProfileUseCase(profiles) { "id-" + (++ids) },
+        renameProfile = RenameProfileUseCase(profiles, editPro),
+        savedState = savedState,
     )
 
     @Test
@@ -106,5 +113,68 @@ class ProfilesViewModelTest {
         assertEquals(ImportError.STORAGE, dialog.error)
         assertNull(vm.uiState.value.message)
         assertTrue(profiles.real.observeSavedProfiles().first().isEmpty())
+    }
+
+    @Test
+    fun `renombrar actualiza la lista y un nombre de otro perfil se rechaza con su nombre`() = runTest(dispatcher) {
+        val otro = slide.copy(id = "otro", name = "Otro")
+        profiles.real.saveProfile(slide)
+        profiles.real.saveProfile(otro)
+        val vm = viewModel()
+        backgroundScope.launch { vm.uiState.collect {} }
+
+        vm.onRenameRequested(slide)
+        assertEquals("Slide", vm.uiState.value.renameDialog?.name)
+        vm.onRenameTextChanged("otro")
+        vm.onRenameConfirmed()
+        assertEquals(RenameError.TAKEN, vm.uiState.value.renameDialog?.error)
+        assertEquals("Otro", vm.uiState.value.renameDialog?.takenBy)
+
+        vm.onRenameTextChanged("Slide en Re")
+        assertNull(vm.uiState.value.renameDialog?.error)
+        vm.onRenameConfirmed()
+
+        assertNull(vm.uiState.value.renameDialog)
+        val names = (vm.uiState.value.list as ProfileList.Loaded).profiles.map { it.id to it.name }.toSet()
+        assertEquals(setOf("slide" to "Slide en Re", "otro" to "Otro"), names)
+    }
+
+    @Test
+    fun `renombrar sin poder guardar deja el dialogo abierto con el error`() = runTest(dispatcher) {
+        profiles.real.saveProfile(slide)
+        val vm = viewModel()
+        backgroundScope.launch { vm.uiState.collect {} }
+        profiles.failWrites = true
+
+        vm.onRenameRequested(slide)
+        vm.onRenameTextChanged("Nuevo")
+        vm.onRenameConfirmed()
+
+        assertEquals(RenameError.STORAGE, vm.uiState.value.renameDialog?.error)
+        assertEquals("Nuevo", vm.uiState.value.renameDialog?.name)
+    }
+
+    @Test
+    fun `los dialogos de importar y renombrar se recuperan si Android cierra el proceso`() = runTest(dispatcher) {
+        profiles.real.saveProfile(slide)
+        val savedState = SavedStateHandle()
+        val before = viewModel(savedState)
+        backgroundScope.launch { before.uiState.collect {} }
+        before.onImportClicked()
+        before.onImportTextChanged("TUNAR1-a medio pegar")
+        before.onRenameRequested(slide)
+        before.onRenameTextChanged("Slide 2")
+
+        val after = viewModel(savedState)
+        backgroundScope.launch { after.uiState.collect {} }
+        assertEquals("TUNAR1-a medio pegar", after.uiState.value.importDialog?.text)
+        assertEquals("Slide 2", after.uiState.value.renameDialog?.name)
+
+        // El diálogo recuperado sigue funcionando: confirma sobre el perfil guardado.
+        after.onRenameConfirmed()
+        assertEquals(listOf("Slide 2"), (after.uiState.value.list as ProfileList.Loaded).profiles.map { it.name })
+
+        after.onImportDismissed()
+        assertNull(viewModel(savedState).uiState.value.importDialog)
     }
 }

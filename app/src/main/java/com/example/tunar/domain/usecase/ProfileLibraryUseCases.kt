@@ -44,6 +44,42 @@ class SaveProfileUseCase(
     }
 }
 
+/**
+ * Cambia el nombre de un perfil guardado y conserva su id y su contenido. Valida igual que al
+ * guardar, pero no ofrece reemplazar: si el nombre es de otro perfil, se rechaza (renombrar no
+ * debe borrar nada). Cambiar solo mayúsculas del propio nombre está permitido.
+ */
+class RenameProfileUseCase(
+    private val repository: TuningProfileRepository,
+    private val editProProfile: EditProProfileUseCase,
+) {
+    sealed interface Result {
+        data class Renamed(val profile: TuningProfile) : Result
+        data class InvalidName(val error: ProfileName.Error) : Result
+
+        /** El nombre es de un preset incluido. */
+        data object ReservedName : Result
+
+        /** Ya hay otro perfil guardado con ese nombre. */
+        data class NameTaken(val existing: TuningProfile) : Result
+    }
+
+    suspend operator fun invoke(profile: TuningProfile, rawName: String): Result {
+        val name = ProfileName.normalize(rawName)
+        ProfileName.validate(name)?.let { return Result.InvalidName(it) }
+        if (repository.builtInPresets.any { ProfileName.sameName(it.name, name) }) return Result.ReservedName
+
+        val existing = repository.findSavedByName(name)
+        if (existing != null && existing.id != profile.id) return Result.NameTaken(existing)
+        if (name == profile.name) return Result.Renamed(profile)
+
+        val renamed = profile.copy(name = name)
+        repository.saveProfile(renamed)
+        editProProfile.followRename(profile.name, name)
+        return Result.Renamed(renamed)
+    }
+}
+
 class DeleteProfileUseCase(private val repository: TuningProfileRepository) {
     suspend operator fun invoke(profile: TuningProfile) = repository.deleteProfile(profile.id)
 

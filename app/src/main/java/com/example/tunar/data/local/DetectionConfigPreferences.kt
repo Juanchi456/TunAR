@@ -16,11 +16,17 @@ import com.example.tunar.domain.model.PitchAlgorithm
  *   Así, cambiar un valor por defecto en el código llega a quien no lo modificó.
  * - Si un valor guardado falta o no es válido (por ejemplo, de una versión anterior) se usa el
  *   valor por defecto de ese campo; si la combinación no es válida, la configuración por defecto.
- * - [SCHEMA_VERSION] permite migrar las claves en versiones futuras.
+ * - [SCHEMA_VERSION] permite migrar lo guardado. Versión 2 (01/12): el umbral de silencio por
+ *   defecto pasó de −50 a −42 dBFS. Una configuración de la versión 1 con −50 lo tenía por ser
+ *   el valor por defecto de entonces (la calibración guarda la configuración completa al cambiar
+ *   cualquier cosa), así que pasa al nuevo valor; si tenía otro, se respeta.
  */
 internal object DetectionConfigPreferences {
 
-    const val SCHEMA_VERSION = 1
+    const val SCHEMA_VERSION = 2
+
+    /** Umbral de silencio por defecto de la versión 1. */
+    private const val V1_DEFAULT_SILENCE_THRESHOLD_DB = -50.0
 
     private val VERSION = intPreferencesKey("schema_version")
     private val ALGORITHM = stringPreferencesKey("algorithm")
@@ -33,8 +39,10 @@ internal object DetectionConfigPreferences {
     private val SAMPLE_RATE_CORRECTION = doublePreferencesKey("sample_rate_correction")
 
     fun read(prefs: Preferences): DetectionConfig {
-        if (prefs[VERSION] == null) return DetectionConfig()
+        val version = prefs[VERSION] ?: return DetectionConfig()
         val defaults = DetectionConfig()
+        val silence = prefs[SILENCE_THRESHOLD_DB]
+            ?.takeUnless { version < 2 && it == V1_DEFAULT_SILENCE_THRESHOLD_DB }
         val algorithm = algorithmFromCode(prefs[ALGORITHM]) ?: defaults.algorithm
         return runCatching {
             DetectionConfig(
@@ -44,7 +52,7 @@ internal object DetectionConfigPreferences {
                 hopSize = prefs[HOP_SIZE] ?: defaults.hopSize,
                 algorithmThreshold = prefs[ALGORITHM_THRESHOLD] ?: algorithm.defaultThreshold,
                 minProbability = prefs[MIN_PROBABILITY] ?: defaults.minProbability,
-                silenceThresholdDb = prefs[SILENCE_THRESHOLD_DB] ?: defaults.silenceThresholdDb,
+                silenceThresholdDb = silence ?: defaults.silenceThresholdDb,
                 sampleRateCorrection = prefs[SAMPLE_RATE_CORRECTION]?.takeIf { it in 0.9..1.1 } ?: 1.0,
             )
         }.getOrDefault(defaults)

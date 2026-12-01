@@ -450,5 +450,5 @@ Notas elegidas por ser límites del rango o casos de riesgo; se descartan los to
 
 **Otras**
 - [ ] Referencia 432 Hz: tono de 432 Hz con el perfil Pro en La4 = 432 Hz (pantalla del afinador)
-- [ ] Fuente de audio: comparar VOICE_RECOGNITION, UNPROCESSED y MIC con el mismo tono (F#1 y B0), mirando el «Nivel con señal». Requiere agregar un selector de fuente en la pantalla de calibración (pendiente en la app)
+- Fuente de audio: no se hace (decisión del usuario, 2026-12-01): no se agrega el selector de fuente en la calibración
 - Segundo teléfono de otra gama: no se hace, no hay un segundo dispositivo disponible (limitación a declarar)
