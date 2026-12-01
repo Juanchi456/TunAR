@@ -58,6 +58,18 @@ class CrashLogRepositoryTest {
     }
 
     @Test
+    fun `si la carpeta no se puede escribir, descartar no cierra la app`() = runBlocking {
+        // Un archivo donde debería estar la carpeta: mkdirs falla y writeText tira FileNotFoundException.
+        val blocked = folder.newFile("crash")
+        val repo = repository(dir = blocked)
+        crashBuffer = "--------- beginning of crash\n12-01 10:00:00.000 E AndroidRuntime: FATAL EXCEPTION: main"
+
+        repo.clear()
+
+        assertTrue(repo.pendingReport()!!.contains("FATAL EXCEPTION: main"))
+    }
+
+    @Test
     fun `una falla nativa se informa una sola vez, solo con las lineas nuevas`() = runBlocking {
         val repo = repository()
         crashBuffer = "--------- beginning of crash\n10:00:00.000 F libc: Fatal signal 11 (SIGSEGV)"

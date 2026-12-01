@@ -2,6 +2,7 @@ package com.example.tunar.presentation.profiles
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.tunar.domain.model.ProfileStorageException
 import com.example.tunar.domain.model.TuningProfile
 import com.example.tunar.domain.repository.TuningProfileRepository
 import com.example.tunar.domain.share.ProfileShareCode
@@ -11,30 +12,42 @@ import com.example.tunar.domain.usecase.ExportProfileUseCase
 import com.example.tunar.domain.usecase.ImportProfileUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Lista de perfiles guardados: cargando o disponible (vacía o con elementos). */
+/**
+ * Lista de perfiles guardados: cargando, disponible (vacía o con elementos) o no disponible
+ * porque el teléfono no dejó abrir la base.
+ */
 sealed interface ProfileList {
     data object Loading : ProfileList
     data class Loaded(val profiles: List<TuningProfile>) : ProfileList
+    data object Unavailable : ProfileList
 }
 
-enum class ImportError { NOT_A_CODE, NEWER_VERSION, CORRUPTED, INVALID_CONTENT }
+/** Errores del diálogo de importar: los cuatro del código y uno al guardar el perfil. */
+enum class ImportError { NOT_A_CODE, NEWER_VERSION, CORRUPTED, INVALID_CONTENT, STORAGE }
 
 data class ImportDialogState(val text: String = "", val error: ImportError? = null)
 
-/** Avisos con acción (snackbar): se borró un perfil (Deshacer) o se importó uno (Usar). */
+/**
+ * Avisos (snackbar): se borró un perfil (Deshacer), se importó uno (Usar) o no se pudo guardar
+ * un cambio.
+ */
 sealed interface ProfilesMessage {
     data class Deleted(val profile: TuningProfile) : ProfilesMessage
     data class Imported(val profile: TuningProfile) : ProfilesMessage
+    data object StorageError : ProfilesMessage
 }
 
 data class ProfilesUiState(
@@ -48,7 +61,11 @@ data class ProfilesUiState(
 /**
  * Pantalla «Mis perfiles» (RF04 y RF05): cargar, compartir, importar y borrar perfiles.
  * La lista se observa desde Room: cualquier cambio se refleja sin recargar.
+ *
+ * Si no se puede acceder a los perfiles ([ProfileStorageException]), la pantalla muestra el error
+ * con «Reintentar»; si falla una escritura, lo avisa y la lista queda como estaba.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ProfilesViewModel @Inject constructor(
     repository: TuningProfileRepository,
@@ -66,20 +83,25 @@ class ProfilesViewModel @Inject constructor(
 
     private val local = MutableStateFlow(LocalState())
 
+    /** Cada «Reintentar» después de un error del almacenamiento vuelve a leer la lista. */
+    private val storageRetry = MutableStateFlow(0)
+
+    private val list = storageRetry.flatMapLatest {
+        repository.observeSavedProfiles()
+            .map<List<TuningProfile>, ProfileList> { ProfileList.Loaded(it) }
+            .onStart { emit(ProfileList.Loading) }
+            .catch { if (it is ProfileStorageException) emit(ProfileList.Unavailable) else throw it }
+    }
+
     val uiState: StateFlow<ProfilesUiState> =
-        combine(
-            repository.observeSavedProfiles()
-                .map<List<TuningProfile>, ProfileList> { ProfileList.Loaded(it) }
-                .onStart { emit(ProfileList.Loading) },
-            local,
-        ) { list, local ->
+        combine(list, local) { list, local ->
             ProfilesUiState(list, local.deleteCandidate, local.importDialog, local.message)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfilesUiState())
 
     /** Carga el perfil en el Modo Pro (la pantalla vuelve al afinador). */
-    fun onLoad(profile: TuningProfile) {
-        viewModelScope.launch { editProProfile.load(profile) }
-    }
+    fun onLoad(profile: TuningProfile) = launchStorage { editProProfile.load(profile) }
+
+    fun onStorageRetry() = storageRetry.update { it + 1 }
 
     /** Texto del código para compartir. */
     fun shareCode(profile: TuningProfile): String = exportProfile(profile)
@@ -93,7 +115,7 @@ class ProfilesViewModel @Inject constructor(
     fun onDeleteConfirmed() {
         val profile = local.value.deleteCandidate ?: return
         local.update { it.copy(deleteCandidate = null) }
-        viewModelScope.launch {
+        launchStorage {
             deleteProfile(profile)
             local.update { it.copy(message = ProfilesMessage.Deleted(profile)) }
         }
@@ -111,7 +133,14 @@ class ProfilesViewModel @Inject constructor(
     fun onImportConfirmed() {
         val text = local.value.importDialog?.text ?: return
         viewModelScope.launch {
-            when (val result = importProfile(text)) {
+            val result = try {
+                importProfile(text)
+            } catch (e: ProfileStorageException) {
+                // El diálogo queda abierto con el código, para poder reintentar.
+                local.update { s -> s.copy(importDialog = s.importDialog?.copy(error = ImportError.STORAGE)) }
+                return@launch
+            }
+            when (result) {
                 is ImportProfileUseCase.Result.Imported -> local.update {
                     it.copy(importDialog = null, message = ProfilesMessage.Imported(result.profile))
                 }
@@ -125,11 +154,20 @@ class ProfilesViewModel @Inject constructor(
     // --- Avisos --------------------------------------------------------------------------
 
     /** Acción del aviso: deshacer el borrado. (Para «Usar» la pantalla llama a [onLoad].) */
-    fun onUndoDelete(profile: TuningProfile) {
-        viewModelScope.launch { deleteProfile.undo(profile) }
-    }
+    fun onUndoDelete(profile: TuningProfile) = launchStorage { deleteProfile.undo(profile) }
 
     fun onMessageShown() = local.update { it.copy(message = null) }
+
+    /** Lanza una operación que escribe perfiles; si el almacenamiento falla, lo avisa. */
+    private fun launchStorage(action: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (e: ProfileStorageException) {
+                local.update { it.copy(message = ProfilesMessage.StorageError) }
+            }
+        }
+    }
 
     private fun ProfileShareCode.DecodeError.toUi(): ImportError = when (this) {
         ProfileShareCode.DecodeError.NotACode -> ImportError.NOT_A_CODE

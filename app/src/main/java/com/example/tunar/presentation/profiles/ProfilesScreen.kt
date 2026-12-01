@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.tunar.R
 import com.example.tunar.domain.model.TuningProfile
+import com.example.tunar.presentation.tuner.components.StateMessage
 import com.example.tunar.presentation.tuner.components.profileSummary
 
 /** Pantalla «Mis perfiles» conectada a su ViewModel. */
@@ -84,6 +86,7 @@ fun ProfilesRoute(
         onImportDismissed = viewModel::onImportDismissed,
         onUndoDelete = viewModel::onUndoDelete,
         onMessageShown = viewModel::onMessageShown,
+        onStorageRetry = viewModel::onStorageRetry,
     )
 }
 
@@ -103,18 +106,20 @@ fun ProfilesScreen(
     onImportDismissed: () -> Unit = {},
     onUndoDelete: (TuningProfile) -> Unit = {},
     onMessageShown: () -> Unit = {},
+    onStorageRetry: () -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
     val message = state.message
     val messageText = when (message) {
         is ProfilesMessage.Deleted -> stringResource(R.string.profiles_deleted, message.profile.name)
         is ProfilesMessage.Imported -> stringResource(R.string.profiles_imported, message.profile.name)
+        ProfilesMessage.StorageError -> stringResource(R.string.msg_storage_error)
         null -> null
     }
     val actionLabel = when (message) {
         is ProfilesMessage.Deleted -> stringResource(R.string.undo)
         is ProfilesMessage.Imported -> stringResource(R.string.profiles_use)
-        null -> null
+        ProfilesMessage.StorageError, null -> null
     }
     LaunchedEffect(message) {
         if (message != null && messageText != null) {
@@ -123,6 +128,7 @@ fun ProfilesScreen(
                 when (message) {
                     is ProfilesMessage.Deleted -> onUndoDelete(message.profile)
                     is ProfilesMessage.Imported -> onLoad(message.profile)
+                    ProfilesMessage.StorageError -> Unit
                 }
             }
             onMessageShown()
@@ -140,8 +146,11 @@ fun ProfilesScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onImportClicked) {
-                        Icon(Icons.Filled.Download, stringResource(R.string.profiles_import))
+                    // Sin acceso a la base, importar fallaría: solo se ofrece «Reintentar».
+                    if (state.list != ProfileList.Unavailable) {
+                        IconButton(onClick = onImportClicked) {
+                            Icon(Icons.Filled.Download, stringResource(R.string.profiles_import))
+                        }
                     }
                 },
             )
@@ -157,6 +166,20 @@ fun ProfilesScreen(
                 is ProfileList.Loaded ->
                     if (list.profiles.isEmpty()) EmptyProfiles(onImportClicked, Modifier.align(Alignment.Center))
                     else ProfileItems(list.profiles, onLoad, onShare, onDeleteRequested)
+                ProfileList.Unavailable -> Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    StateMessage(
+                        icon = Icons.Filled.ErrorOutline,
+                        title = stringResource(R.string.profiles_storage_error_title),
+                        body = stringResource(R.string.storage_error_body),
+                        action = stringResource(R.string.retry) to onStorageRetry,
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         }
     }
@@ -286,6 +309,7 @@ private fun ImportDialog(
 private fun importErrorText(error: ImportError): String = stringResource(
     when (error) {
         ImportError.NOT_A_CODE -> R.string.import_error_not_a_code
+        ImportError.STORAGE -> R.string.import_error_storage
         ImportError.NEWER_VERSION -> R.string.import_error_newer
         ImportError.CORRUPTED -> R.string.import_error_corrupted
         ImportError.INVALID_CONTENT -> R.string.import_error_invalid

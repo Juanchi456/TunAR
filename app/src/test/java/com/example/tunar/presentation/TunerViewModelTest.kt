@@ -8,8 +8,6 @@ import com.example.tunar.domain.model.DetectionConfig
 import com.example.tunar.domain.model.NoteName
 import com.example.tunar.domain.model.Pitch
 import com.example.tunar.domain.model.PitchSample
-import com.example.tunar.domain.model.ProfileStorageException
-import com.example.tunar.domain.model.TuningProfile
 import com.example.tunar.domain.model.SampleRateMeasurement
 import com.example.tunar.domain.model.TuningStatus
 import com.example.tunar.domain.model.TuningSystem
@@ -33,7 +31,6 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -82,31 +79,6 @@ class TunerViewModelTest {
         }
 
         fun finish() = current?.complete(Unit)
-    }
-
-    /** Perfiles en memoria que pueden fallar como si el sistema no dejara abrir la base. */
-    private class FlakyProfiles(
-        private val real: InMemoryTuningProfileRepository = InMemoryTuningProfileRepository(),
-    ) : TuningProfileRepository by real {
-        var failReads = false
-        var failWrites = false
-
-        private fun error() = ProfileStorageException(IllegalStateException("SQLITE_CANTOPEN"))
-
-        override fun observeActiveProProfile(): Flow<TuningProfile> = flow {
-            if (failReads) throw error()
-            emitAll(real.observeActiveProProfile())
-        }
-
-        override fun observeSavedProfiles(): Flow<List<TuningProfile>> = flow {
-            if (failReads) throw error()
-            emitAll(real.observeSavedProfiles())
-        }
-
-        override suspend fun setActiveProProfile(profile: TuningProfile) {
-            if (failWrites) throw error()
-            real.setActiveProProfile(profile)
-        }
     }
 
     private val dispatcher = UnconfinedTestDispatcher()

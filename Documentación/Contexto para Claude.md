@@ -1,13 +1,13 @@
 # Contexto para Claude — estado del proyecto
 
-Resumen de las conversaciones de desarrollo del 18, 28, 29 y 30 de noviembre de 2026, para retomar en una conversación nueva.
+Resumen de las conversaciones de desarrollo del 18, 28, 29 y 30 de noviembre y del 1 de diciembre de 2026, para retomar en una conversación nueva.
 Leer junto con:
 - `TPOA_2026.md`: la consigna.
 - `Clases y Definiciones de la catedra/00_INDICE_Y_CONTEXTO.md`: stack y criterios de la cátedra. El stack fijado está en `CLAUDE.md`.
 - `TunAR - Decisiones, criterios y plan Fase 1.md`: decisiones, criterios de calidad y plan.
 - `Pruebas/Mediciones en dispositivo.md`: datos medidos.
 
-Última actualización: 2026-11-30 (afinador cromático).
+Última actualización: 2026-12-01 (errores del almacenamiento en «Mis perfiles» y en «Descartar»).
 
 ## 1. Preferencias del usuario
 
@@ -21,13 +21,13 @@ Leer junto con:
 
 ## 2. Estado del repositorio
 
-- Rama `fase-1`, todo commiteado y pusheado a GitHub el 29/11 (hasta `0800411`). Commits recientes:
+- Rama `fase-1`, pusheada a GitHub el 01/12 (hasta `d7fa0ef`). Los arreglos del 01/12 (errores del almacenamiento en «Mis perfiles» y «Descartar») quedan sin commitear hasta que el usuario lo pida. Commits anteriores:
   - `bb1fac5` Respaldo: excluir la configuración de detección del backup y la transferencia.
   - `0d82ab9` Calibración: FastYin por defecto y configuración guardada con DataStore.
   - `005a699` Persistencia: Room para perfiles, Hilt y código para compartir (RF04 y RF05).
   - `ad22e21` Sistemas de afinación justa y pitagórica y ajuste fino por cuerda.
   - `438f6ea` Documentación: stack de la cátedra y apuntes de la materia.
-- Archivos de `.idea/` que modifica Android Studio: `deploymentTargetSelector.xml` y `deviceManager.xml` deberían ir al `.gitignore`; `vcs.xml` se puede commitear.
+- Los archivos de `.idea/` que modifica Android Studio (`deploymentTargetSelector.xml`, `deviceManager.xml`, `vcs.xml` y otros) ya están en el `.gitignore`.
 
 ## 3. Qué está implementado
 
@@ -112,10 +112,11 @@ Todos están implementados.
 - El micrófono depende de si los perfiles están disponibles, no de cuál es el perfil: editar no reabre la captura.
 - `EditProProfileUseCase.edit` ya no convierte un error de la base en «cambio inválido».
 - Verificado en el emulador reemplazando `databases/` por un archivo (`SQLITE_CANTOPEN`), y «Reintentar» después de restaurarla.
-- Falta: **Mis perfiles** (`ProfilesViewModel`) todavía se cerraría ante el mismo error; hoy solo se llega desde el Pro.
+- **Mis perfiles** (01/12): si no puede leer la lista muestra «No se pudieron cargar tus perfiles» con «Reintentar» y oculta «Importar». Borrar, deshacer y cargar en el Pro avisan con el snackbar «No se pudo guardar el cambio.». Importar sin poder guardar deja el diálogo abierto con el código y el error «No se pudo guardar el perfil.». Hoy solo se llega desde el Pro, así que en la práctica es una defensa: cubierto por `ProfilesViewModelTest`, no probado en el emulador.
+- **Informe de cierres** (01/12): `CrashLogRepository` ignora los errores de archivos (`IOException`, `SecurityException`) al leer, borrar y marcar. Si no puede descartar, el informe se vuelve a ofrecer al abrir la app, pero no la cierra.
 
 **Tests:**
-- 99 unitarios (63 + 14 del 29/11 + 10 del 30/11: `AnalyzeNoteUseCaseTest`, `ChromaticViewModelTest`, `ChromaticReferenceStoreTest` + 9 del informe de cierres: `CrashLogRepositoryTest`, `CrashReportViewModelTest` + 3 de errores del almacenamiento en `TunerViewModelTest`):
+- 104 unitarios (63 + 14 del 29/11 + 10 del 30/11: `AnalyzeNoteUseCaseTest`, `ChromaticViewModelTest`, `ChromaticReferenceStoreTest` + 9 del informe de cierres: `CrashLogRepositoryTest`, `CrashReportViewModelTest` + 3 de errores del almacenamiento en `TunerViewModelTest` + 5 del 01/12: `ProfilesViewModelTest` y la carpeta sin escritura en `CrashLogRepositoryTest`). El repositorio *fake* que falla (`FlakyProfiles`) está en `test/.../presentation/FlakyProfiles.kt`, compartido por los tests de los ViewModels:
   - dominio, sistemas de afinación, código para compartir y biblioteca de perfiles;
   - DataStore, sobre un archivo temporal real;
   - ViewModel con repositorio *fake*;
@@ -183,12 +184,11 @@ Datos completos en `Pruebas/Mediciones en dispositivo.md` (20 lecturas, Samsung 
 
 ## 6. Pendientes, en orden sugerido
 
-**Cierre en el Modo Pro en el Huawei Y9 Prime 2019 (30/11):** el informe (Android 10, API 29, crash de las 15:59 con la APK anterior, leído del búfer `crash`) muestra `SQLiteCantOpenDatabaseException` (código 14 `SQLITE_CANTOPEN`, OS error 2 `ENOENT`) al abrir Room por primera vez (`TriggerBasedInvalidationTracker.syncTriggers`). Es la segunda sospecha, no el audio. `ENOENT` indica que falta la carpeta `databases/` o la de datos de la app; falta saber por qué (¿app movida a la tarjeta SD?, ¿datos borrados por el optimizador de EMUI?). El informe llegó cortado: pedir el completo, cuyo «log reciente» puede traer avisos `ContextImpl: Failed to ensure …`. Ya no se cierra (30/11, ver «Errores del almacenamiento»): falta pasarle la APK nueva y conocer la causa. Informe completo (17:05): tres cierres iguales (15:59:11, 15:59:29, 16:12:36), o sea que el error se repite cada vez que entra al Pro y no es algo de una sola vez. EMUI solo deja ver en el log los mensajes de nivel E (error), así que el aviso de `ContextImpl` (nivel W) sobre la carpeta no aparece; el resto son ruido de EMUI (`HwActivityThreadImpl`, `AwareLog`). La causa sigue sin saberse: hace falta un diagnóstico de las carpetas de la app (`dataDir`, `databases/`, `filesDir`, `sourceDir`) generado en el propio teléfono. Riesgo detectado: si la carpeta de datos no se puede escribir, `CrashLogRepository.clear()` (botón «Descartar») tira `FileNotFoundException` y cierra la app.
+**Cierre en el Modo Pro en el Huawei Y9 Prime 2019 (30/11):** el informe (Android 10, API 29, crash de las 15:59 con la APK anterior, leído del búfer `crash`) muestra `SQLiteCantOpenDatabaseException` (código 14 `SQLITE_CANTOPEN`, OS error 2 `ENOENT`) al abrir Room por primera vez (`TriggerBasedInvalidationTracker.syncTriggers`). Es la segunda sospecha, no el audio. `ENOENT` indica que falta la carpeta `databases/` o la de datos de la app; falta saber por qué (¿app movida a la tarjeta SD?, ¿datos borrados por el optimizador de EMUI?). El informe llegó cortado: pedir el completo, cuyo «log reciente» puede traer avisos `ContextImpl: Failed to ensure …`. Ya no se cierra (30/11, ver «Errores del almacenamiento»): falta pasarle la APK nueva y conocer la causa. Informe completo (17:05): tres cierres iguales (15:59:11, 15:59:29, 16:12:36), o sea que el error se repite cada vez que entra al Pro y no es algo de una sola vez. EMUI solo deja ver en el log los mensajes de nivel E (error), así que el aviso de `ContextImpl` (nivel W) sobre la carpeta no aparece; el resto son ruido de EMUI (`HwActivityThreadImpl`, `AwareLog`). La causa sigue sin saberse: hace falta un diagnóstico de las carpetas de la app (`dataDir`, `databases/`, `filesDir`, `sourceDir`) generado en el propio teléfono. El riesgo de que «Descartar» cerrara la app si la carpeta de datos no se puede escribir quedó resuelto el 01/12.
 
 **Pruebas en el teléfono (persistencia y RF05):**
-1. Correr los tests de Room en el teléfono para medir los tiempos reales (`ANDROID_SERIAL=R5CY845Q86T`, solo con su OK).
-2. Completar el criterio de persistencia: reinicio del dispositivo y modo avión. Ya se probaron el cierre forzado y la reapertura de la base.
-3. Compartir un código entre dos dispositivos reales.
+- Confirmado por el usuario el 01/12: la persistencia con Room funciona en el teléfono y el código para compartir se pasó bien entre dos dispositivos distintos.
+1. Opcional: correr los tests de Room en el teléfono para tener los tiempos reales de guardado y lectura (`ANDROID_SERIAL=R5CY845Q86T`, solo con su OK). Hoy los tiempos son del emulador.
 
 **Decisiones de la app que esperan el visto bueno del usuario:**
 4. **Nivel mínimo de señal** para mostrar una lectura, entre −48 dBFS (donde falló B0) y −31,6 dBFS (donde F#1 anduvo bien). Sirve para cumplir el criterio de «señal débil» en lugar de mostrar un valor erróneo.

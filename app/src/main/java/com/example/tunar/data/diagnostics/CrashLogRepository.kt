@@ -4,6 +4,7 @@ import com.example.tunar.domain.repository.CrashReportRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -22,6 +23,9 @@ import java.util.Locale
  *
  * Android solo deja leer el log de la propia app. Los archivos van en `noBackupFilesDir`, así que
  * no entran en el respaldo. Con [enabled] en `false` (versión release) no hace nada.
+ *
+ * Es una ayuda de diagnóstico: si el sistema no deja leer o escribir esos archivos (por ejemplo,
+ * porque falta la carpeta de datos de la app), no informa o no descarta, pero no cierra la app.
  */
 class CrashLogRepository(
     private val directory: File,
@@ -61,7 +65,7 @@ class CrashLogRepository(
 
     override suspend fun pendingReport(): String? = withContext(Dispatchers.IO) {
         if (!enabled) return@withContext null
-        val javaCrash = javaCrashFile.takeIf { it.exists() }?.readText()
+        val javaCrash = javaCrashFile.takeIf { it.exists() }?.let { file -> ignoringFileErrors { file.readText() } }
         val body = javaCrash ?: newCrashBufferLines()?.let { lines ->
             buildString {
                 appendLine("Falla registrada por el sistema (búfer crash del log):")
@@ -72,21 +76,32 @@ class CrashLogRepository(
         body?.let { "$deviceDescription\n\n$it".take(MAX_REPORT_CHARS) }
     }
 
+    /** Si no se puede escribir la marca, el informe se vuelve a ofrecer al abrir la app. */
     override suspend fun clear() = withContext(Dispatchers.IO) {
-        javaCrashFile.delete()
+        ignoringFileErrors { javaCrashFile.delete() }
         // El cierre que se acaba de informar también quedó en el búfer crash: se marca como visto.
         val last = crashBufferLines().lastOrNull()
         if (last != null) {
-            directory.mkdirs()
-            seenFile.writeText(last)
+            ignoringFileErrors {
+                directory.mkdirs()
+                seenFile.writeText(last)
+            }
         }
         Unit
+    }
+
+    private inline fun <T> ignoringFileErrors(action: () -> T): T? = try {
+        action()
+    } catch (e: IOException) {
+        null
+    } catch (e: SecurityException) {
+        null
     }
 
     /** Líneas del búfer `crash` posteriores a la última que se vio, o `null` si no hay nuevas. */
     private fun newCrashBufferLines(): String? {
         val lines = crashBufferLines()
-        val seen = seenFile.takeIf { it.exists() }?.readText()
+        val seen = seenFile.takeIf { it.exists() }?.let { file -> ignoringFileErrors { file.readText() } }
         val start = seen?.let { lines.lastIndexOf(it) + 1 } ?: 0
         return lines.drop(start).takeIf { it.isNotEmpty() }?.joinToString("\n")
     }

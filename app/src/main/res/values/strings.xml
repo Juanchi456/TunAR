@@ -111,6 +111,7 @@
     <string name="profiles_load">Usar en el Modo Pro</string>
     <string name="profiles_share">Compartir %1$s</string>
     <string name="profiles_delete">Borrar %1$s</string>
+    <string name="profiles_storage_error_title">No se pudieron cargar tus perfiles</string>
     <string name="profiles_empty_title">Todavía no guardaste perfiles</string>
     <string name="profiles_empty_body">Guardá una afinación desde el Modo Pro con «Guardar», o importá un código que te compartieron.</string>
     <string name="profiles_delete_title">¿Borrar «%1$s»?</string>
@@ -130,6 +131,7 @@
     <string name="import_error_newer">El código es de una versión más nueva de TunAR. Actualizá la app para importarlo.</string>
     <string name="import_error_corrupted">El código está incompleto o mal copiado.</string>
     <string name="import_error_invalid">El código no tiene una afinación válida.</string>
+    <string name="import_error_storage">No se pudo guardar el perfil.</string>
     <string name="share_chooser_title">Compartir perfil</string>
     <string name="share_text">Afinación «%1$s» para TunAR: %2$s</string>
 
