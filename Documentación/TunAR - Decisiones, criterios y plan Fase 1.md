@@ -6,10 +6,10 @@
 
 | Observación | Estado / respuesta |
 |---|---|
-| Validar la detección de frecuencias en dispositivos reales, con distintas notas y ruido | Se define banco de calibración y pruebas en teléfono físico (secciones 3 y 5) |
+| Validar la detección de frecuencias en dispositivos reales, con distintas notas y ruido | Hecho: banco sintético, generador y guitarra y bajo reales en un teléfono físico, en silencio y con ruido moderado. Resultados en `Pruebas/Informe de pruebas.md` |
 | Precisar temperamentos alternativos y ajustes finos | Implementados el 28/11 antes de la persistencia: entonación justa y pitagórica con tónica, y ajuste fino por cuerda (sección 2) |
 | Completar el diseño: flujo principal de afinación y estados de error | Se rediseña en la Fase 1, paso 4 (sección 5) |
-| Definir pruebas medibles (precisión, tiempo de respuesta, persistencia) | Criterios definidos en la sección 3 |
+| Definir pruebas medibles (precisión, tiempo de respuesta, persistencia) | Criterios definidos en la sección 3 y evaluados en el informe de pruebas (sección 5 del informe) |
 | Prioridad: afinador básico y calibración | Es el eje de la Fase 1 (sección 5) |
 
 Nota: la última observación de la devolución parece quedar cortada («Sin una detección de frecuencias confiable. El tema es la calibración.»). Se interpreta como que la calibración es el eje de la próxima etapa.
@@ -63,7 +63,7 @@ Otras decisiones:
 - Room con versión de esquema desde el inicio. El código de perfil lleva número de versión.
 
 ## 3. Criterios de calidad medibles
-Los umbrales son propuestas, a ratificar tras la primera ronda de mediciones.
+Los umbrales se ratificaron con las mediciones (2026-12-01). El cumplimiento de cada uno está en `Pruebas/Informe de pruebas.md` (sección 5): se cumplen todos los medidos salvo los errores de octava, que superan el 2 % en A1, E4, G2 y E2.
 
 | Aspecto | Definición |
 |---|---|
@@ -78,19 +78,21 @@ Los umbrales son propuestas, a ratificar tras la primera ronda de mediciones.
 - TarsosDSP ofrece YIN, FastYin y MPM. Se comparan los tres en el banco de calibración antes de elegir. **Elegido (28/11): FastYin**, con la misma precisión que YIN en el teléfono y la mitad del tiempo de proceso; MPM se descarta porque no detecta las notas graves.
 - La configuración de detección (resultado de la calibración) se guarda con Preferences DataStore: son pocos valores de configuración del dispositivo, no datos estructurados, y no viajan con los perfiles. Por la misma razón quedan fuera del respaldo de Android y de la transferencia a un teléfono nuevo; los perfiles sí se respaldan.
 - La referencia del afinador cromático también se guarda con DataStore, pero en otro archivo (`user_preferences`): es una preferencia del usuario y no depende del teléfono, así que sí entra en el respaldo.
-- YIN mide períodos hasta la mitad del buffer: para B0 a 44,1 kHz hace falta un buffer de al menos 4096 muestras (~93 ms). Cálculo propio, a confirmar.
-- Umbral de silencio (01/12): −42 dBFS en lugar de −50. Con −50, el B0 con tono puro (−48,5 dBFS) pasó como señal y la app mostró valores erróneos en lugar de «señal débil»; el F#1 a −31,6 dBFS se leyó bien. Es provisional: se confirma con el bajo de 5 cuerdas. Las configuraciones ya guardadas con el −50 anterior pasan a −42.
+- YIN mide períodos hasta la mitad del buffer: para B0 a 44,1 kHz hace falta un buffer de al menos 4096 muestras (~93 ms). Confirmado con el barrido de buffer del banco sintético: con 2048 no se miden las notas más graves.
+- Umbral de silencio (01/12): −42 dBFS en lugar de −50. Con −50, el B0 con tono puro (−48,5 dBFS) pasó como señal y la app mostró valores erróneos en lugar de «señal débil»; el F#1 a −31,6 dBFS se leyó bien. Confirmado con instrumento real (2026-12-01): las cuerdas llegaron entre −16 y −30 dBFS y el fondo en silencio entre −48 y −61 dBFS. Las configuraciones ya guardadas con el −50 anterior pasan a −42.
+- Tolerancia de afinado de ±5 ¢: se mantiene. Con desvíos de 1,5 a 2,4 ¢ en las cuerdas reales, una tolerancia menor haría parpadear el estado «afinado».
 - La fuente de audio no se elige en la calibración: es UNPROCESSED si el equipo la declara y si no VOICE_RECOGNITION.
 - La tasa de muestreo real puede diferir de la nominal, lo que genera un error constante en céntimos. La calibración mide y corrige ese factor.
-- Para Android, TarsosDSP se incorpora como JAR en `/app/libs/`; resolver en el paso 1.
+- TarsosDSP 2.5 se incorpora desde su repositorio Maven oficial (no como JAR).
 
 ## 5. Plan de la Fase 1
 1. **Base del proyecto:** Android Studio, Compose con Material 3, Navigation, capas `presentation / domain / data` e integración de TarsosDSP.
 2. **Dominio con tests unitarios:** nota, octava y céntimos con referencia configurable; modelos `TuningProfile`, `StringConfig` y `PitchResult`.
 3. **Afinador y calibración:** permiso de micrófono, `AudioRecord` y detección en memoria sin guardar audio. Medir la tasa de muestreo real, barrer buffer, umbral y algoritmo, y elegir la configuración que cumpla los criterios.
 4. **Interfaz en el emulador:** pantalla de afinación con estados (sin permiso, sin señal, afinado, desafinado, fuera de rango), selector de presets fijos, barra inferior Básico/Pro y edición de cuerdas en el Modo Pro (cambio de nota y octava, agregar o quitar cuerdas de 4 a 8).
-5. **Cierre:** informe de pruebas con las mediciones; actualizar el documento (alcance por fases, RF03 por el cromático, RF05, nota de proyecto individual, diagrama de arquitectura visual, título de sección 15 duplicado) y el README.
+5. **Cierre:** informe de pruebas con las mediciones (hecho el 2026-12-01); actualizar el documento (alcance por fases, RF03 por el cromático, RF05, nota de proyecto individual, diagrama de arquitectura visual, título de sección 15 duplicado) y el README (pendientes).
 
 ## 6. Pendiente
-- Confirmar o ajustar los umbrales de la sección 3 tras la primera medición.
+- README y documento de la preentrega (ver sección 6 de `Contexto para Claude.md`).
 - Rediseñar en Figma el flujo principal de afinación y sus estados de error (el diseño actual no es definitivo).
+- Sin decidir: corregir los errores de octava en el Modo Pro.
