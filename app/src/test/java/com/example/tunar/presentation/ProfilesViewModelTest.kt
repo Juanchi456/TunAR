@@ -9,6 +9,7 @@ import com.example.tunar.domain.usecase.ImportProfileUseCase
 import com.example.tunar.domain.usecase.RenameProfileUseCase
 import com.example.tunar.presentation.profiles.ImportError
 import com.example.tunar.presentation.profiles.ProfileList
+import com.example.tunar.presentation.profiles.ProfilesEvent
 import com.example.tunar.presentation.profiles.ProfilesMessage
 import com.example.tunar.presentation.profiles.ProfilesViewModel
 import com.example.tunar.presentation.profiles.RenameError
@@ -176,5 +177,23 @@ class ProfilesViewModelTest {
 
         after.onImportDismissed()
         assertNull(viewModel(savedState).uiState.value.importDialog)
+    }
+
+    @Test
+    fun `cargar un perfil avisa que hay que volver al Pro solo despues de guardarlo`() = runTest(dispatcher) {
+        val vm = viewModel()
+        val events = mutableListOf<ProfilesEvent>()
+        backgroundScope.launch { vm.uiState.collect {} }
+        backgroundScope.launch { vm.events.collect { events += it } }
+
+        profiles.failWrites = true
+        vm.onLoad(slide)
+        assertEquals(emptyList<ProfilesEvent>(), events)
+        assertEquals(ProfilesMessage.StorageError, vm.uiState.value.message)
+
+        profiles.failWrites = false
+        vm.onLoad(slide)
+        assertEquals(listOf<ProfilesEvent>(ProfilesEvent.ProfileLoaded), events)
+        assertEquals(slide, profiles.real.getActiveProProfile())
     }
 }

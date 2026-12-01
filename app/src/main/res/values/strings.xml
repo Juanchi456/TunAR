@@ -23,6 +23,10 @@
     <string name="weak_signal">Señal débil o con ruido.</string>
     <string name="out_of_range">Fuera de rango (%1$s Hz).</string>
     <string name="mic_error_title">No se pudo usar el micrófono</string>
+    <string name="mic_error_busy">Otra app está usando el micrófono.</string>
+    <string name="mic_error_unavailable">El micrófono no está disponible.</string>
+    <string name="mic_error_read">Se cortó la lectura del micrófono.</string>
+    <string name="mic_error_unknown">Ocurrió un error inesperado.</string>
     <string name="retry">Reintentar</string>
     <string name="status_in_tune">Afinado</string>
     <string name="status_flat">Grave: tensá la cuerda</string>

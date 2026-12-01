@@ -14,6 +14,7 @@ import com.example.tunar.domain.model.Pitch
 import com.example.tunar.domain.model.PitchEstimate
 import com.example.tunar.domain.model.PitchFrame
 import com.example.tunar.domain.model.SampleRateMeasurement
+import com.example.tunar.domain.model.SettingsStorageException
 import com.example.tunar.domain.music.TuningMath
 import com.example.tunar.domain.repository.AudioRepository
 import com.example.tunar.domain.repository.DetectionConfigRepository
@@ -124,7 +125,13 @@ class CalibrationViewModel @Inject constructor(
     fun onConfigChanged(config: DetectionConfig) {
         val wasRunning = captureJob?.isActive == true
         stop()
-        viewModelScope.launch { configRepository.update(config) }
+        viewModelScope.launch {
+            try {
+                configRepository.update(config)
+            } catch (e: SettingsStorageException) {
+                _state.update { it.copy(error = "No se pudo guardar la configuración.") }
+            }
+        }
         _state.update { it.copy(config = config) }
         resetStats()
         if (wasRunning) start()

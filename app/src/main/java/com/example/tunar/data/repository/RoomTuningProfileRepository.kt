@@ -4,7 +4,7 @@ import android.database.sqlite.SQLiteException
 import com.example.tunar.data.local.ProfileDao
 import com.example.tunar.data.local.ProfileWithStrings
 import com.example.tunar.data.local.ProfileEntity.Companion.WORKING_PROFILE_ID
-import com.example.tunar.data.local.toDomain
+import com.example.tunar.data.local.toDomainOrNull
 import com.example.tunar.data.local.toEntity
 import com.example.tunar.data.local.toStringEntities
 import com.example.tunar.domain.model.BuiltInPresets
@@ -25,7 +25,8 @@ import kotlinx.coroutines.flow.map
  * afinación estándar.
  *
  * Los errores de SQLite (por ejemplo, que el sistema no deje crear o abrir la base) se entregan
- * como [ProfileStorageException], tanto en los flujos como en las operaciones.
+ * como [ProfileStorageException], tanto en los flujos como en las operaciones. Una fila que no
+ * forma un perfil válido se omite de la lista (y el perfil de trabajo vuelve al estándar).
  */
 class RoomTuningProfileRepository(
     private val dao: ProfileDao,
@@ -35,9 +36,9 @@ class RoomTuningProfileRepository(
     override val builtInPresets: List<TuningProfile> = BuiltInPresets.ALL
 
     override fun observeSavedProfiles(): Flow<List<TuningProfile>> =
-        dao.observeSaved().map { rows -> rows.map { it.toDomain() } }.distinctUntilChanged().storageErrors()
+        dao.observeSaved().map { rows -> rows.mapNotNull { it.toDomainOrNull() } }.distinctUntilChanged().storageErrors()
 
-    override suspend fun findSavedByName(name: String): TuningProfile? = storage { dao.findSavedByName(name)?.toDomain() }
+    override suspend fun findSavedByName(name: String): TuningProfile? = storage { dao.findSavedByName(name)?.toDomainOrNull() }
 
     override suspend fun saveProfile(profile: TuningProfile) {
         require(profile.id != WORKING_PROFILE_ID && profile.id.isNotBlank()) { "Id de perfil inválido" }
@@ -62,7 +63,7 @@ class RoomTuningProfileRepository(
     }
 
     private fun ProfileWithStrings?.toWorkingProfile(): TuningProfile =
-        this?.toDomain() ?: BuiltInPresets.STANDARD
+        this?.toDomainOrNull() ?: BuiltInPresets.STANDARD
 
     private fun <T> Flow<T>.storageErrors(): Flow<T> =
         catch { throw if (it is SQLiteException) ProfileStorageException(it) else it }

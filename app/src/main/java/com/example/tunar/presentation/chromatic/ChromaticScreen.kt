@@ -13,10 +13,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -43,6 +47,7 @@ fun ChromaticRoute(viewModel: ChromaticViewModel) {
         onOpenSettings = permission.openSettings,
         onRetry = viewModel::onRetry,
         onReferenceChanged = viewModel::onReferenceChanged,
+        onMessageShown = viewModel::onMessageShown,
     )
 }
 
@@ -54,8 +59,22 @@ fun ChromaticScreen(
     onOpenSettings: () -> Unit = {},
     onRetry: () -> Unit = {},
     onReferenceChanged: (Double) -> Unit = {},
+    onMessageShown: () -> Unit = {},
 ) {
+    val snackbar = remember { SnackbarHostState() }
+    val messageText = when (state.message) {
+        ChromaticMessage.StorageError -> stringResource(R.string.msg_storage_error)
+        null -> null
+    }
+    LaunchedEffect(state.message) {
+        if (messageText != null) {
+            snackbar.showSnackbar(messageText, withDismissAction = true)
+            onMessageShown()
+        }
+    }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         // La barra inferior de navegación ya consume los insets de abajo.
         contentWindowInsets = WindowInsets(0),
         topBar = { TopAppBar(title = { Text(stringResource(R.string.title_chromatic)) }) },

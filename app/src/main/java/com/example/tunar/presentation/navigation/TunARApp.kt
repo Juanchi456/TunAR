@@ -42,7 +42,7 @@ object Routes {
     const val PROFILES = "profiles"
 }
 
-private enum class TopLevel(val route: String, @StringRes val label: Int, val icon: ImageVector) {
+private enum class TopLevel(val route: String, @param:StringRes val label: Int, val icon: ImageVector) {
     CHROMATIC(Routes.CHROMATIC, R.string.nav_chromatic, Icons.Filled.GraphicEq),
     PRO(Routes.PRO, R.string.nav_pro, Icons.Filled.Tune),
 }
@@ -97,13 +97,14 @@ fun TunARApp() {
             composable(Routes.PROFILES) {
                 ProfilesRoute(
                     viewModel = hiltViewModel<ProfilesViewModel>(),
-                    onBack = { navController.popBackStack() },
+                    // Solo saca esta pantalla: un segundo toque no puede sacar también el Modo Pro.
+                    onBack = { navController.popBackStack(Routes.PROFILES, inclusive = true) },
                 )
             }
             composable(Routes.CALIBRATION) {
                 CalibrationRoute(
                     viewModel = hiltViewModel<CalibrationViewModel>(),
-                    onBack = { navController.popBackStack() },
+                    onBack = { navController.popBackStack(Routes.CALIBRATION, inclusive = true) },
                 )
             }
         }

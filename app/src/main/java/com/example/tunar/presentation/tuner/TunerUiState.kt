@@ -1,6 +1,5 @@
 package com.example.tunar.presentation.tuner
 
-import com.example.tunar.domain.model.BuiltInPresets
 import com.example.tunar.domain.model.Pitch
 import com.example.tunar.domain.model.TunerReading
 import com.example.tunar.domain.model.TuningProfile
@@ -41,9 +40,12 @@ sealed interface TunerDisplay {
         val frequencyHz: Double,
     ) : TunerDisplay
 
-    /** El micrófono falló (ocupado, no disponible): mensaje + "Reintentar". */
-    data class Error(val message: String) : TunerDisplay
+    /** El micrófono falló (ocupado, no disponible): mensaje según [cause] + "Reintentar". */
+    data class Error(val cause: MicError) : TunerDisplay
 }
+
+/** Por qué falló el micrófono. Cada caso tiene su texto en `strings.xml`. */
+enum class MicError { BUSY, UNAVAILABLE, READ_FAILED, UNKNOWN }
 
 /** Mensajes puntuales (snackbar): ediciones que no se pudieron aplicar y perfiles guardados. */
 sealed interface TunerMessage {
@@ -67,31 +69,43 @@ data class SaveDialogState(
 
 enum class SaveNameError { EMPTY, TOO_LONG, RESERVED }
 
-/** Estado de la pantalla del Modo Pro. */
+/**
+ * Estado de la pantalla del Modo Pro: qué se muestra ([content]) y el aviso pendiente, que puede
+ * aparecer en cualquiera de los casos.
+ */
 data class TunerUiState(
-    val profile: TuningProfile = BuiltInPresets.STANDARD,
-    val presets: List<TuningProfile> = BuiltInPresets.ALL,
-    /** Perfiles guardados por el usuario. */
-    val savedProfiles: List<TuningProfile> = emptyList(),
-    /** Preset o perfil guardado que coincide con el perfil actual, o null si es una afinación sin guardar. */
-    val matchingPreset: TuningProfile? = BuiltInPresets.STANDARD,
-    val display: TunerDisplay = TunerDisplay.NeedsPermission,
-    /** Cuerda fijada por el usuario; null = detección automática de la cuerda. */
-    val lockedStringIndex: Int? = null,
-    /** Cuerdas que ya quedaron afinadas en esta visita a la pantalla (se marcan en verde). */
-    val tunedStringIndices: Set<Int> = emptySet(),
-    val isEditing: Boolean = false,
-    /** Cuerda cuya nota se está eligiendo en el selector (modo edición). */
-    val pickerStringIndex: Int? = null,
+    val content: TunerContent = TunerContent.Loading,
     val message: TunerMessage? = null,
-    val saveDialog: SaveDialogState? = null,
-    /**
-     * No se pudieron leer los perfiles: la pantalla muestra el error con «Reintentar» en lugar
-     * del afinador, y el resto de los campos quedan en sus valores por defecto.
-     */
-    val storageUnavailable: Boolean = false,
-) {
-    /** Cuerda que se resalta: la que se está afinando según la lectura actual. */
-    val activeStringIndex: Int?
-        get() = (display as? TunerDisplay.Reading)?.reading?.targetStringIndex ?: lockedStringIndex
+)
+
+/** Alternativas excluyentes de la pantalla del Modo Pro. */
+sealed interface TunerContent {
+    /** Leyendo los perfiles de la base (carga). */
+    data object Loading : TunerContent
+
+    /** No se pudieron leer los perfiles: error con «Reintentar» en lugar del afinador. */
+    data object StorageUnavailable : TunerContent
+
+    /** Afinador con el perfil de trabajo. */
+    data class Ready(
+        val profile: TuningProfile,
+        val presets: List<TuningProfile>,
+        /** Perfiles guardados por el usuario. */
+        val savedProfiles: List<TuningProfile>,
+        /** Preset o perfil guardado que coincide con el perfil actual, o null si es una afinación sin guardar. */
+        val matchingPreset: TuningProfile?,
+        val display: TunerDisplay,
+        /** Cuerda fijada por el usuario; null = detección automática de la cuerda. */
+        val lockedStringIndex: Int? = null,
+        /** Cuerdas que ya quedaron afinadas en esta visita a la pantalla (se marcan en verde). */
+        val tunedStringIndices: Set<Int> = emptySet(),
+        val isEditing: Boolean = false,
+        /** Cuerda cuya nota se está eligiendo en el selector (modo edición). */
+        val pickerStringIndex: Int? = null,
+        val saveDialog: SaveDialogState? = null,
+    ) : TunerContent {
+        /** Cuerda que se resalta: la que se está afinando según la lectura actual. */
+        val activeStringIndex: Int?
+            get() = (display as? TunerDisplay.Reading)?.reading?.targetStringIndex ?: lockedStringIndex
+    }
 }

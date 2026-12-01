@@ -66,6 +66,7 @@ interface TuningProfileRepository {
 interface DetectionConfigRepository {
     val config: Flow<DetectionConfig>
 
+    /** Falla con [com.example.tunar.domain.model.SettingsStorageException] si no se puede guardar. */
     suspend fun update(config: DetectionConfig)
 }
 
@@ -76,6 +77,7 @@ interface DetectionConfigRepository {
 interface ChromaticReferenceRepository {
     val referenceA4Hz: Flow<Double>
 
+    /** Falla con [com.example.tunar.domain.model.SettingsStorageException] si no se puede guardar. */
     suspend fun setReferenceA4Hz(referenceHz: Double)
 }
 

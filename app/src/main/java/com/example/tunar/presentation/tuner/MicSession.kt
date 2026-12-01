@@ -77,9 +77,13 @@ fun MicState.toDisplay(reading: TunerReading?): TunerDisplay = when (this) {
     MicState.NeedsPermission -> TunerDisplay.NeedsPermission
     MicState.Blocked -> TunerDisplay.PermissionBlocked
     MicState.Starting -> TunerDisplay.Starting
-    is MicState.Failed ->
-        if (error is AudioCaptureException.PermissionMissing) TunerDisplay.NeedsPermission
-        else TunerDisplay.Error(error.message ?: error.toString())
+    is MicState.Failed -> when (error) {
+        is AudioCaptureException.PermissionMissing -> TunerDisplay.NeedsPermission
+        is AudioCaptureException.Busy -> TunerDisplay.Error(MicError.BUSY)
+        is AudioCaptureException.Unavailable -> TunerDisplay.Error(MicError.UNAVAILABLE)
+        is AudioCaptureException.ReadFailed -> TunerDisplay.Error(MicError.READ_FAILED)
+        else -> TunerDisplay.Error(MicError.UNKNOWN)
+    }
     is MicState.Estimate -> when (reading) {
         null, TunerReading.Silence -> TunerDisplay.Listening
         TunerReading.WeakSignal -> TunerDisplay.WeakSignal

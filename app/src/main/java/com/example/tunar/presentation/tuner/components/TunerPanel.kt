@@ -41,6 +41,7 @@ import com.example.tunar.presentation.theme.CentsTextStyle
 import com.example.tunar.presentation.theme.LocalTunerColors
 import com.example.tunar.presentation.theme.NoteTextStyle
 import com.example.tunar.presentation.theme.OctaveTextStyle
+import com.example.tunar.presentation.tuner.MicError
 import com.example.tunar.presentation.tuner.TunerDisplay
 import java.util.Locale
 import kotlin.math.abs
@@ -80,7 +81,14 @@ fun TunerPanel(
             is TunerDisplay.Error -> StateMessage(
                 icon = Icons.Filled.ErrorOutline,
                 title = stringResource(R.string.mic_error_title),
-                body = display.message,
+                body = stringResource(
+                    when (display.cause) {
+                        MicError.BUSY -> R.string.mic_error_busy
+                        MicError.UNAVAILABLE -> R.string.mic_error_unavailable
+                        MicError.READ_FAILED -> R.string.mic_error_read
+                        MicError.UNKNOWN -> R.string.mic_error_unknown
+                    },
+                ),
                 action = stringResource(R.string.retry) to onRetry,
                 tint = MaterialTheme.colorScheme.error,
             )

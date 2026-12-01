@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import com.example.tunar.domain.model.SettingsStorageException
 import com.example.tunar.domain.model.TuningProfile
 import com.example.tunar.domain.repository.ChromaticReferenceRepository
 import kotlinx.coroutines.flow.Flow
@@ -31,7 +32,11 @@ class DataStoreChromaticReferenceRepository(
         .distinctUntilChanged()
 
     override suspend fun setReferenceA4Hz(referenceHz: Double) {
-        dataStore.edit { prefs -> prefs[REFERENCE_A4_HZ] = referenceHz }
+        try {
+            dataStore.edit { prefs -> prefs[REFERENCE_A4_HZ] = referenceHz }
+        } catch (e: IOException) {
+            throw SettingsStorageException(e)
+        }
     }
 
     private companion object {

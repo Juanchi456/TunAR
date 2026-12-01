@@ -131,7 +131,7 @@ class MicrophoneDataSource(private val context: Context) {
     private fun startOrThrow(record: AudioRecord) {
         record.startRecording()
         if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-            throw AudioCaptureException.Unavailable("otra app está usando el micrófono")
+            throw AudioCaptureException.Busy()
         }
     }
 

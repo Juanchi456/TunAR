@@ -7,7 +7,7 @@ Leer junto con:
 - `TunAR - Decisiones, criterios y plan Fase 1.md`: decisiones, criterios de calidad y plan.
 - `Pruebas/Mediciones en dispositivo.md`: datos medidos.
 
-Última actualización: 2026-12-01 (errores del almacenamiento, umbral de silencio de −42 dBFS, `SavedStateHandle` y renombrar perfiles).
+Última actualización: 2026-12-01 (revisión de buenas prácticas: estado sellado del Pro, errores de DataStore y del micrófono, mappers y navegación al cargar un perfil).
 
 ## 1. Preferencias del usuario
 
@@ -21,7 +21,7 @@ Leer junto con:
 
 ## 2. Estado del repositorio
 
-- Rama `fase-1`, todo commiteado y pusheado a GitHub el 01/12. Commits del 01/12: `1deb957` (errores del almacenamiento en «Mis perfiles» y «Descartar») y `b4fce19` (umbral de −42 dBFS, `SavedStateHandle` y renombrar perfiles). Commits anteriores:
+- Rama `fase-1`, pusheada a GitHub el 01/12 hasta `abf2364`. Commits del 01/12: `1deb957` (errores del almacenamiento en «Mis perfiles» y «Descartar») y `b4fce19` (umbral de −42 dBFS, `SavedStateHandle` y renombrar perfiles). Los arreglos de la revisión de buenas prácticas del 01/12 están commiteados en un commit local posterior, sin pushear. Commits anteriores:
   - `bb1fac5` Respaldo: excluir la configuración de detección del backup y la transferencia.
   - `0d82ab9` Calibración: FastYin por defecto y configuración guardada con DataStore.
   - `005a699` Persistencia: Room para perfiles, Hilt y código para compartir (RF04 y RF05).
@@ -72,7 +72,7 @@ Todos están implementados.
   - `DataStoreChromaticReferenceRepository` (30/11): referencia del cromático, archivo `user_preferences`, que sí entra en el respaldo. Fuera de 400–480 Hz vuelve a 440.
   - Los dos DataStore se distinguen en Hilt con los calificadores `@DetectionPreferences` y `@UserPreferences`.
   - Si un valor falta o no es válido, se usan los valores por defecto.
-- `InMemoryTuningProfileRepository`: queda como repositorio *fake* para los tests.
+- Repositorios en memoria (*fakes*: perfiles, configuración de detección y referencia del cromático): desde el 01/12 están en `test/.../data/repository/InMemoryRepositories.kt`, no en el código de la app. `AudioRepositoryImpl` quedó solo en `data/repository/AudioRepositoryImpl.kt`.
 
 **Presentación (`presentation/`):**
 - Base: Compose + Material 3, una sola Activity con Navigation Compose (rutas `chromatic`, `pro`, `profiles`, `calibration`) y barra Cromático/Pro. Arranca en el cromático.
@@ -120,10 +120,12 @@ Todos están implementados.
 - `EditProProfileUseCase.edit` ya no convierte un error de la base en «cambio inválido».
 - Verificado en el emulador reemplazando `databases/` por un archivo (`SQLITE_CANTOPEN`), y «Reintentar» después de restaurarla.
 - **Mis perfiles** (01/12): si no puede leer la lista muestra «No se pudieron cargar tus perfiles» con «Reintentar» y oculta «Importar». Borrar, deshacer y cargar en el Pro avisan con el snackbar «No se pudo guardar el cambio.». Importar sin poder guardar deja el diálogo abierto con el código y el error «No se pudo guardar el perfil.». Hoy solo se llega desde el Pro, así que en la práctica es una defensa: cubierto por `ProfilesViewModelTest`, no probado en el emulador.
+- **Filas dañadas** (01/12): `toDomainOrNull()` en `ProfileMappers.kt` devuelve `null` si una fila no forma un perfil válido (tónica, notas, referencia o cantidad de cuerdas fuera de rango). La lista la omite y el perfil de trabajo vuelve al estándar, en lugar de cerrar la app.
+- **DataStore** (01/12): las escrituras traducen `IOException` a `SettingsStorageException` (dominio). El cromático lo avisa con el snackbar «No se pudo guardar el cambio.» y la calibración con su línea de error. Antes cerraba la app.
 - **Informe de cierres** (01/12): `CrashLogRepository` ignora los errores de archivos (`IOException`, `SecurityException`) al leer, borrar y marcar. Si no puede descartar, el informe se vuelve a ofrecer al abrir la app, pero no la cierra.
 
 **Tests:**
-- Unitarios (63 + 14 del 29/11 + 10 del 30/11: `AnalyzeNoteUseCaseTest`, `ChromaticViewModelTest`, `ChromaticReferenceStoreTest` + 9 del informe de cierres: `CrashLogRepositoryTest`, `CrashReportViewModelTest` + 3 de errores del almacenamiento en `TunerViewModelTest` + 5 del 01/12: `ProfilesViewModelTest` y la carpeta sin escritura en `CrashLogRepositoryTest` + 7 del 01/12: renombrar en `ProfileLibraryTest` y `ProfilesViewModelTest`, `SavedStateHandle` en `TunerViewModelTest` y `ProfilesViewModelTest`, y la migración del umbral en `DetectionConfigStoreTest`). En total, 111. El repositorio *fake* que falla (`FlakyProfiles`) está en `test/.../presentation/FlakyProfiles.kt`, compartido por los tests de los ViewModels:
+- Unitarios (63 + 14 del 29/11 + 10 del 30/11: `AnalyzeNoteUseCaseTest`, `ChromaticViewModelTest`, `ChromaticReferenceStoreTest` + 9 del informe de cierres: `CrashLogRepositoryTest`, `CrashReportViewModelTest` + 3 de errores del almacenamiento en `TunerViewModelTest` + 5 del 01/12: `ProfilesViewModelTest` y la carpeta sin escritura en `CrashLogRepositoryTest` + 7 del 01/12: renombrar en `ProfileLibraryTest` y `ProfilesViewModelTest`, `SavedStateHandle` en `TunerViewModelTest` y `ProfilesViewModelTest`, y la migración del umbral en `DetectionConfigStoreTest`). En total, 111; 115 desde la revisión del 01/12 (+3 de `ProfileMappersTest`, +1 del evento de «Mis perfiles»). Los 4 de Room pasaron en el emulador el 01/12. El repositorio *fake* que falla (`FlakyProfiles`) está en `test/.../presentation/FlakyProfiles.kt`, compartido por los tests de los ViewModels:
   - dominio, sistemas de afinación, código para compartir y biblioteca de perfiles;
   - DataStore, sobre un archivo temporal real;
   - ViewModel con repositorio *fake*;
@@ -233,11 +235,21 @@ Datos completos en `Pruebas/Mediciones en dispositivo.md` (20 lecturas, Samsung 
 9. Rediseño en Figma, que hace el usuario: flujo de afinación y sus estados de error, más las pantallas nuevas y sus estados (lista vacía, error al importar, confirmar reemplazo y borrado).
 10. PR de `fase-1` hacia `main`.
 
+**Revisión de buenas prácticas (01/12):** se revisó todo el repositorio contra los apuntes de la cátedra. Cumple el stack y las convenciones (capas, `StateFlow`, `collectAsStateWithLifecycle`, Room, DataStore, Hilt, `SavedStateHandle`). Se corrigió:
+1. **Estado sellado del Pro:** `TunerUiState(content, message)` con `TunerContent` = `Loading` / `StorageUnavailable` / `Ready(...)`, en lugar del booleano `storageUnavailable`. Agrega el estado de carga (antes se mostraba el Estándar hasta que Room respondía). La pantalla separa el contenido en `ProContent`. Los tests usan la extensión `TunerViewModel.ready`.
+2. **Errores de escritura de DataStore** (ver «Errores del almacenamiento»).
+3. **Errores del micrófono:** `TunerDisplay.Error(cause: MicError)` con `BUSY`, `UNAVAILABLE`, `READ_FAILED` y `UNKNOWN`; cada uno con su texto en `strings.xml` (`mic_error_*`). `AudioCaptureException.Busy` es nuevo; el mensaje de las excepciones queda solo como detalle técnico.
+4. **Fakes fuera del código de la app** (ver «Datos»).
+5. **Filas dañadas** (ver «Errores del almacenamiento»).
+6. **Cargar un perfil desde «Mis perfiles»:** la pantalla vuelve al Pro recién cuando el perfil quedó guardado, con el evento `ProfilesEvent.ProfileLoaded` (`SharedFlow`, recolectado con `repeatOnLifecycle(STARTED)`). Antes volvía en el acto y la escritura se podía cancelar con el ViewModel. Volver de «Mis perfiles» y de la calibración usa `popBackStack(ruta, inclusive = true)`: un doble toque no saca también el Pro.
+- Verificado en el emulador: el Pro carga, cargar «Slide» desde «Mis perfiles» vuelve al Pro con ese perfil, y la referencia del cromático sube y baja. El estado de error de la base no se repitió en el emulador: el comando que reemplazaba `databases/` fue bloqueado por un chequeo de seguridad; lo cubren `TunerViewModelTest` y `ProfilesViewModelTest`.
+- Quedan como limitaciones o detalles (decisión: declararlos): la versión release sin R8 y con la librería grande de íconos; archivos de `.idea/` todavía en git aunque estén en el `.gitignore`; los apuntes 14 a 16 (TP de robots) en el repositorio; la calibración con varios booleanos y textos en el código (herramienta de medición); faltan un test de interfaz (el apunte 07 pide «prueba de Content») y un test de la traducción `SQLiteException` → `ProfileStorageException`.
+
 **Detalles menores:**
 - Los textos de la pantalla de calibración están escritos en el código. Es a propósito: es una herramienta de medición.
 - El «–» del estado sin señal se ve como un bloque.
 - `applicationId` sigue siendo `com.example.tunar`.
-- Avisos del compilador: un `VolumeDown` deprecado en `TunerPanel.kt` y una anotación en `TunARApp.kt`.
+- Aviso del compilador: un `VolumeDown` deprecado en `TunerPanel.kt` (el de la anotación en `TunARApp.kt` se corrigió el 01/12).
 - Si el análisis tarda más que un hop, el audio se acumula. Hoy solo se avisa en la calibración.
 
 ## 7. Entorno y forma de trabajar

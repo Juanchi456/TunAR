@@ -157,7 +157,7 @@ class TunerViewModel @Inject constructor(
         combine(audio, profiles, local, screenVisit) { audio, profiles, local, visit ->
             if (profiles !is Profiles.Loaded) {
                 tunedStrings.interrupt()
-                return@combine TunerUiState(storageUnavailable = true, message = local.message)
+                return@combine TunerUiState(TunerContent.StorageUnavailable, local.message)
             }
             val profile = profiles.active
             val saved = profiles.saved
@@ -174,7 +174,7 @@ class TunerViewModel @Inject constructor(
             } else {
                 tunedStrings.interrupt()
             }
-            TunerUiState(
+            val content = TunerContent.Ready(
                 profile = profile,
                 presets = presets,
                 savedProfiles = saved,
@@ -186,9 +186,9 @@ class TunerViewModel @Inject constructor(
                 tunedStringIndices = tunedStrings.tunedIndices(profile.strings.indices.map { profile.targetFrequencyHz(it) }),
                 isEditing = local.editing,
                 pickerStringIndex = local.picker,
-                message = local.message,
                 saveDialog = local.saveDialog,
             )
+            TunerUiState(content, local.message)
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -249,7 +249,7 @@ class TunerViewModel @Inject constructor(
             return
         }
         local.update { it.copy(locked = index) }
-        val profile = uiState.value.profile
+        val profile = readyContent()?.profile ?: return
         if (index in profile.strings.indices) playTone(index, profile.targetFrequencyHz(index))
     }
 
@@ -337,7 +337,7 @@ class TunerViewModel @Inject constructor(
 
     /** Abre el diálogo con el nombre del perfil cargado, salvo que sea un preset incluido. */
     fun onSaveClicked() {
-        val current = uiState.value.profile.name
+        val current = readyContent()?.profile?.name ?: return
         val suggested = current.takeUnless { name -> profileRepository.builtInPresets.any { it.name == name } }.orEmpty()
         local.update { it.copy(saveDialog = SaveDialogState(name = suggested)) }
     }
@@ -369,6 +369,9 @@ class TunerViewModel @Inject constructor(
             }
         }
     }
+
+    /** Contenido actual, o null mientras se cargan los perfiles o si no se pudieron leer. */
+    private fun readyContent(): TunerContent.Ready? = uiState.value.content as? TunerContent.Ready
 
     private fun updateDialog(change: (SaveDialogState) -> SaveDialogState) =
         local.update { s -> s.copy(saveDialog = s.saveDialog?.let(change)) }

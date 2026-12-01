@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import com.example.tunar.data.local.DetectionConfigPreferences
 import com.example.tunar.domain.model.DetectionConfig
+import com.example.tunar.domain.model.SettingsStorageException
 import com.example.tunar.domain.repository.DetectionConfigRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -29,6 +30,10 @@ class DataStoreDetectionConfigRepository(
         .distinctUntilChanged()
 
     override suspend fun update(config: DetectionConfig) {
-        dataStore.edit { prefs -> DetectionConfigPreferences.write(prefs, config) }
+        try {
+            dataStore.edit { prefs -> DetectionConfigPreferences.write(prefs, config) }
+        } catch (e: IOException) {
+            throw SettingsStorageException(e)
+        }
     }
 }

@@ -15,6 +15,7 @@ import com.example.tunar.domain.usecase.AnalyzeNoteUseCase
 import com.example.tunar.domain.usecase.ObservePitchUseCase
 import com.example.tunar.presentation.chromatic.ChromaticViewModel
 import com.example.tunar.presentation.common.MicPermission
+import com.example.tunar.presentation.tuner.MicError
 import com.example.tunar.presentation.tuner.TunerDisplay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -124,7 +125,7 @@ class ChromaticViewModelTest {
 
         audio.failWith = AudioCaptureException.Unavailable("ocupado")
         vm.onPermissionChecked(granted = true)
-        assertTrue(vm.uiState.value.display is TunerDisplay.Error)
+        assertEquals(TunerDisplay.Error(MicError.UNAVAILABLE), vm.uiState.value.display)
 
         audio.failWith = null
         vm.onRetry()

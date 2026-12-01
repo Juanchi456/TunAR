@@ -117,9 +117,15 @@ data class SampleRateMeasurement(
         get() = 1200.0 * kotlin.math.log2(correctionFactor)
 }
 
-/** Fallas del micrófono que el usuario debe ver explicadas. */
+/**
+ * Fallas del micrófono. El tipo dice qué le pasó al usuario; el mensaje es solo un detalle
+ * técnico para el registro y la calibración. Los textos que ve el usuario los elige la UI.
+ */
 sealed class AudioCaptureException(message: String) : Exception(message) {
     class PermissionMissing : AudioCaptureException("Falta el permiso de micrófono")
+
+    /** Otra app tiene el micrófono tomado. */
+    class Busy : AudioCaptureException("Otra app está usando el micrófono")
     class Unavailable(detail: String) : AudioCaptureException("Micrófono no disponible: $detail")
     class ReadFailed(code: Int) : AudioCaptureException("Error leyendo el micrófono (código $code)")
 }

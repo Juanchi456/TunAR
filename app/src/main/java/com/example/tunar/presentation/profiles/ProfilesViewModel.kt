@@ -16,9 +16,12 @@ import com.example.tunar.domain.usecase.RenameProfileUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
@@ -64,6 +67,12 @@ sealed interface ProfilesMessage {
     data class Deleted(val profile: TuningProfile) : ProfilesMessage
     data class Imported(val profile: TuningProfile) : ProfilesMessage
     data object StorageError : ProfilesMessage
+}
+
+/** Señales de un solo uso para la pantalla (no son estado: no se repiten al recrearla). */
+sealed interface ProfilesEvent {
+    /** El perfil elegido ya es el perfil de trabajo: la pantalla vuelve al Modo Pro. */
+    data object ProfileLoaded : ProfilesEvent
 }
 
 data class ProfilesUiState(
@@ -135,13 +144,22 @@ class ProfilesViewModel @Inject constructor(
             .catch { if (it is ProfileStorageException) emit(ProfileList.Unavailable) else throw it }
     }
 
+    private val _events = MutableSharedFlow<ProfilesEvent>()
+    val events: SharedFlow<ProfilesEvent> = _events.asSharedFlow()
+
     val uiState: StateFlow<ProfilesUiState> =
         combine(list, local) { list, local ->
             ProfilesUiState(list, local.deleteCandidate, local.importDialog, local.renameDialog, local.message)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfilesUiState())
 
-    /** Carga el perfil en el Modo Pro (la pantalla vuelve al afinador). */
-    fun onLoad(profile: TuningProfile) = launchStorage { editProProfile.load(profile) }
+    /**
+     * Carga el perfil en el Modo Pro. La pantalla vuelve al afinador recién cuando quedó guardado
+     * ([ProfilesEvent.ProfileLoaded]): si cerrara antes, la escritura se cancelaría con el ViewModel.
+     */
+    fun onLoad(profile: TuningProfile) = launchStorage {
+        editProProfile.load(profile)
+        _events.emit(ProfilesEvent.ProfileLoaded)
+    }
 
     fun onStorageRetry() = storageRetry.update { it + 1 }
 

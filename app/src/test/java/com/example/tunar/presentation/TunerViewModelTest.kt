@@ -19,6 +19,8 @@ import com.example.tunar.domain.usecase.EditProProfileUseCase
 import com.example.tunar.domain.usecase.ObservePitchUseCase
 import com.example.tunar.domain.usecase.SaveProfileUseCase
 import com.example.tunar.presentation.common.MicPermission
+import com.example.tunar.presentation.tuner.MicError
+import com.example.tunar.presentation.tuner.TunerContent
 import com.example.tunar.presentation.tuner.TunerDisplay
 import com.example.tunar.presentation.tuner.SaveNameError
 import com.example.tunar.presentation.tuner.TunerMessage
@@ -113,6 +115,10 @@ class TunerViewModelTest {
         savedState = savedState,
     )
 
+    /** Contenido del afinador; falla si la pantalla no está lista. */
+    private val TunerViewModel.ready: TunerContent.Ready
+        get() = uiState.value.content as TunerContent.Ready
+
     private fun pitched(hz: Double) = PitchSample(hz, 0.95, -20.0, 0L, 0L)
 
     /** Una ventana con altura capturada a los [atMillis] ms. */
@@ -136,24 +142,24 @@ class TunerViewModelTest {
 
         pro.onStringTapped(0)
         assertEquals(listOf(e2), tone.played)
-        assertEquals(0, pro.uiState.value.lockedStringIndex)
+        assertEquals(0, pro.ready.lockedStringIndex)
         // Todavía sin lecturas el micrófono está abriendo: ese aviso tiene prioridad.
-        assertEquals(TunerDisplay.Starting, pro.uiState.value.display)
+        assertEquals(TunerDisplay.Starting, pro.ready.display)
 
         // El micrófono escucha el propio tono: no se muestra como lectura ni marca la cuerda.
         playFor(e2, fromMillis = 0, millis = 1_000)
-        val playing = pro.uiState.value.display as TunerDisplay.PlayingReference
+        val playing = pro.ready.display as TunerDisplay.PlayingReference
         assertEquals(0, playing.stringIndex)
         assertEquals(e2, playing.frequencyHz, 1e-9)
-        assertEquals(emptySet<Int>(), pro.uiState.value.tunedStringIndices)
+        assertEquals(emptySet<Int>(), pro.ready.tunedStringIndices)
 
         // Al terminar quedan unos instantes sin lecturas y después vuelve a afinar.
         tone.finish()
         playFor(e2, fromMillis = 1_023, millis = 100)
-        assertEquals(TunerDisplay.Listening, pro.uiState.value.display)
+        assertEquals(TunerDisplay.Listening, pro.ready.display)
         advanceTimeBy(300)
         playFor(e2, fromMillis = 1_200, millis = 100)
-        assertTrue(pro.uiState.value.display is TunerDisplay.Reading)
+        assertTrue(pro.ready.display is TunerDisplay.Reading)
     }
 
     @Test
@@ -166,34 +172,34 @@ class TunerViewModelTest {
         pro.onStringTapped(1)
         pro.onStringTapped(2) // otra cuerda: reemplaza el tono
         assertEquals(1, tone.cancelled)
-        assertEquals(2, (pro.uiState.value.display as TunerDisplay.PlayingReference).stringIndex)
+        assertEquals(2, (pro.ready.display as TunerDisplay.PlayingReference).stringIndex)
 
         // Tocar la cuerda fijada vuelve a hacer sonar su nota desde el principio y la deja fijada.
         pro.onStringTapped(2)
         assertEquals(2, tone.cancelled)
         assertEquals(3, tone.played.size)
         assertEquals(tone.played[1], tone.played[2], 0.0)
-        assertEquals(2, pro.uiState.value.lockedStringIndex)
-        assertEquals(2, (pro.uiState.value.display as TunerDisplay.PlayingReference).stringIndex)
+        assertEquals(2, pro.ready.lockedStringIndex)
+        assertEquals(2, (pro.ready.display as TunerDisplay.PlayingReference).stringIndex)
 
         // Tocarla cuando el tono ya terminó también lo repite.
         tone.finish()
         advanceTimeBy(300)
         pro.onStringTapped(2)
         assertEquals(4, tone.played.size)
-        assertEquals(2, pro.uiState.value.lockedStringIndex)
+        assertEquals(2, pro.ready.lockedStringIndex)
 
         // El botón de automático libera la cuerda y corta el tono.
         pro.onAutoSelected()
         assertEquals(3, tone.cancelled)
-        assertEquals(null, pro.uiState.value.lockedStringIndex)
-        assertEquals(TunerDisplay.Listening, pro.uiState.value.display)
+        assertEquals(null, pro.ready.lockedStringIndex)
+        assertEquals(TunerDisplay.Listening, pro.ready.display)
         advanceTimeBy(300)
 
         // En edición tocar una cuerda abre el selector y no suena.
         pro.onToggleEditing()
         pro.onStringTapped(4)
-        assertEquals(4, pro.uiState.value.pickerStringIndex)
+        assertEquals(4, pro.ready.pickerStringIndex)
         assertEquals(4, tone.played.size)
 
         // Salir de la pantalla corta el tono.
@@ -212,44 +218,44 @@ class TunerViewModelTest {
         val a2 = TuningMath.frequencyOf(Pitch(NoteName.A, 2), 440.0)
 
         playFor(e2, fromMillis = 0, millis = 300)
-        assertEquals(emptySet<Int>(), pro.uiState.value.tunedStringIndices)
+        assertEquals(emptySet<Int>(), pro.ready.tunedStringIndices)
         playFor(e2, fromMillis = 322, millis = 300)
-        assertEquals(setOf(0), pro.uiState.value.tunedStringIndices)
+        assertEquals(setOf(0), pro.ready.tunedStringIndices)
 
         // Desafinarla no la desmarca; afinar otra la suma.
         playFor(TuningMath.applyCents(e2, -30.0), fromMillis = 700, millis = 300)
         playFor(a2, fromMillis = 1_100, millis = 600)
-        assertEquals(setOf(0, 1), pro.uiState.value.tunedStringIndices)
+        assertEquals(setOf(0, 1), pro.ready.tunedStringIndices)
 
         // Fijar otra cuerda o abrir la edición no borra las marcas.
         pro.onStringTapped(3)
         pro.onToggleEditing()
         pro.onToggleEditing()
-        assertEquals(setOf(0, 1), pro.uiState.value.tunedStringIndices)
+        assertEquals(setOf(0, 1), pro.ready.tunedStringIndices)
 
         // Si cambia el objetivo de la sexta cuerda (Drop D), deja de mostrarse afinada.
         pro.onPresetSelected(BuiltInPresets.DROP_D)
-        assertEquals(setOf(1), pro.uiState.value.tunedStringIndices)
+        assertEquals(setOf(1), pro.ready.tunedStringIndices)
 
         pro.onScreenLeft()
-        assertEquals(emptySet<Int>(), pro.uiState.value.tunedStringIndices)
+        assertEquals(emptySet<Int>(), pro.ready.tunedStringIndices)
         pro.onPresetSelected(BuiltInPresets.STANDARD)
-        assertEquals(emptySet<Int>(), pro.uiState.value.tunedStringIndices)
+        assertEquals(emptySet<Int>(), pro.ready.tunedStringIndices)
     }
 
     @Test
     fun `sin permiso no abre el microfono y al concederlo muestra la lectura`() = runTest(dispatcher) {
         val vm = viewModel()
         backgroundScope.launch { vm.uiState.collect {} }
-        assertEquals(TunerDisplay.NeedsPermission, vm.uiState.value.display)
+        assertEquals(TunerDisplay.NeedsPermission, vm.ready.display)
 
         vm.onPermissionResult(MicPermission.GRANTED)
-        assertEquals(TunerDisplay.Starting, vm.uiState.value.display)
+        assertEquals(TunerDisplay.Starting, vm.ready.display)
 
         val e2 = TuningMath.frequencyOf(Pitch(NoteName.E, 2), 440.0)
         audio.samples.emit(pitched(TuningMath.applyCents(e2, -20.0)))
         audio.samples.emit(pitched(TuningMath.applyCents(e2, -20.0)))
-        val reading = (vm.uiState.value.display as TunerDisplay.Reading).reading
+        val reading = (vm.ready.display as TunerDisplay.Reading).reading
         assertEquals(0, reading.targetStringIndex)
         assertEquals(TuningStatus.FLAT, reading.status)
         assertEquals(-20.0, reading.centsFromTarget, 1e-6)
@@ -260,15 +266,15 @@ class TunerViewModelTest {
         val vm = viewModel()
         backgroundScope.launch { vm.uiState.collect {} }
         vm.onPermissionResult(MicPermission.PERMANENTLY_DENIED)
-        assertEquals(TunerDisplay.PermissionBlocked, vm.uiState.value.display)
+        assertEquals(TunerDisplay.PermissionBlocked, vm.ready.display)
 
         audio.failWith = AudioCaptureException.Unavailable("ocupado")
         vm.onPermissionChecked(granted = true)
-        assertTrue(vm.uiState.value.display is TunerDisplay.Error)
+        assertEquals(TunerDisplay.Error(MicError.UNAVAILABLE), vm.ready.display)
 
         audio.failWith = null
         vm.onRetry()
-        assertEquals(TunerDisplay.Starting, vm.uiState.value.display)
+        assertEquals(TunerDisplay.Starting, vm.ready.display)
     }
 
     @Test
@@ -280,18 +286,18 @@ class TunerViewModelTest {
         pro.onAddString()
         pro.onStringTapped(0)
         pro.onStringEdited(Pitch(NoteName.A, 1), centsOffset = -3.04)
-        assertEquals(7, pro.uiState.value.profile.strings.size)
-        assertEquals("A1", pro.uiState.value.profile.strings.first().pitch.label)
-        assertEquals(-3.0, pro.uiState.value.profile.strings.first().centsOffset, 0.0)
-        assertEquals(null, pro.uiState.value.matchingPreset)
+        assertEquals(7, pro.ready.profile.strings.size)
+        assertEquals("A1", pro.ready.profile.strings.first().pitch.label)
+        assertEquals(-3.0, pro.ready.profile.strings.first().centsOffset, 0.0)
+        assertEquals(null, pro.ready.matchingPreset)
 
         // RF03: un nuevo ViewModel Pro (volver al modo) recupera el último perfil.
         val proAgain = viewModel()
         backgroundScope.launch { proAgain.uiState.collect {} }
-        assertEquals(7, proAgain.uiState.value.profile.strings.size)
+        assertEquals(7, proAgain.ready.profile.strings.size)
 
         pro.onPresetSelected(BuiltInPresets.DROP_D)
-        assertEquals(BuiltInPresets.DROP_D.id, pro.uiState.value.matchingPreset?.id)
+        assertEquals(BuiltInPresets.DROP_D.id, pro.ready.matchingPreset?.id)
     }
 
     @Test
@@ -301,22 +307,22 @@ class TunerViewModelTest {
         pro.onPermissionResult(MicPermission.GRANTED)
         pro.onPresetSelected(BuiltInPresets.OPEN_D)
         pro.onTuningSystemSelected(TuningSystem.JUST_INTONATION)
-        assertEquals(TuningSystem.JUST_INTONATION, pro.uiState.value.profile.tuningSystem)
-        assertEquals(null, pro.uiState.value.matchingPreset)
+        assertEquals(TuningSystem.JUST_INTONATION, pro.ready.profile.tuningSystem)
+        assertEquals(null, pro.ready.matchingPreset)
 
         // Un F#3 temperado queda 13,7 ¢ agudo para la tercera justa sobre D.
         val fSharp = TuningMath.frequencyOf(Pitch(NoteName.F_SHARP, 3), 440.0)
         repeat(2) { audio.samples.emit(pitched(fSharp)) }
-        val reading = (pro.uiState.value.display as TunerDisplay.Reading).reading
+        val reading = (pro.ready.display as TunerDisplay.Reading).reading
         assertEquals(3, reading.targetStringIndex)
         assertEquals(13.69, reading.centsFromTarget, 0.01)
 
         pro.onTonicSelected(NoteName.F_SHARP)
-        assertEquals(NoteName.F_SHARP, pro.uiState.value.profile.tonic)
+        assertEquals(NoteName.F_SHARP, pro.ready.profile.tonic)
 
         // Volver a temperamento igual recupera el preset (la tónica no cuenta).
         pro.onTuningSystemSelected(TuningSystem.EQUAL_TEMPERAMENT)
-        assertEquals(BuiltInPresets.OPEN_D.id, pro.uiState.value.matchingPreset?.id)
+        assertEquals(BuiltInPresets.OPEN_D.id, pro.ready.matchingPreset?.id)
     }
 
     @Test
@@ -328,31 +334,31 @@ class TunerViewModelTest {
 
         // Desde un preset incluido no se propone su nombre.
         pro.onSaveClicked()
-        assertEquals("", pro.uiState.value.saveDialog?.name)
+        assertEquals("", pro.ready.saveDialog?.name)
         pro.onSaveConfirmed()
-        assertEquals(SaveNameError.EMPTY, pro.uiState.value.saveDialog?.error)
+        assertEquals(SaveNameError.EMPTY, pro.ready.saveDialog?.error)
         pro.onSaveNameChanged("drop d")
         pro.onSaveConfirmed()
-        assertEquals(SaveNameError.RESERVED, pro.uiState.value.saveDialog?.error)
+        assertEquals(SaveNameError.RESERVED, pro.ready.saveDialog?.error)
 
         pro.onSaveNameChanged("  Drop D   justa ")
         pro.onSaveConfirmed()
-        assertEquals(null, pro.uiState.value.saveDialog)
+        assertEquals(null, pro.ready.saveDialog)
         assertEquals(TunerMessage.Saved("Drop D justa", replaced = false), pro.uiState.value.message)
-        assertEquals(listOf("Drop D justa"), pro.uiState.value.savedProfiles.map { it.name })
-        assertEquals("Drop D justa", pro.uiState.value.matchingPreset?.name)
+        assertEquals(listOf("Drop D justa"), pro.ready.savedProfiles.map { it.name })
+        assertEquals("Drop D justa", pro.ready.matchingPreset?.name)
 
         // Editar y volver a guardar con el mismo nombre pide confirmación y reemplaza.
         pro.onReferenceChanged(432.0)
-        assertEquals(null, pro.uiState.value.matchingPreset)
+        assertEquals(null, pro.ready.matchingPreset)
         pro.onSaveClicked()
-        assertEquals("Drop D justa", pro.uiState.value.saveDialog?.name)
+        assertEquals("Drop D justa", pro.ready.saveDialog?.name)
         pro.onSaveConfirmed()
-        assertEquals("Drop D justa", pro.uiState.value.saveDialog?.replacing)
+        assertEquals("Drop D justa", pro.ready.saveDialog?.replacing)
         pro.onSaveConfirmed()
         assertEquals(TunerMessage.Saved("Drop D justa", replaced = true), pro.uiState.value.message)
-        assertEquals(1, pro.uiState.value.savedProfiles.size)
-        assertEquals(432.0, pro.uiState.value.savedProfiles.single().referenceA4Hz, 0.0)
+        assertEquals(1, pro.ready.savedProfiles.size)
+        assertEquals(432.0, pro.ready.savedProfiles.single().referenceA4Hz, 0.0)
     }
 
     @Test
@@ -366,7 +372,7 @@ class TunerViewModelTest {
         advanceTimeBy(300)
         val e2 = TuningMath.frequencyOf(Pitch(NoteName.E, 2), 440.0)
         repeat(2) { audio.samples.emit(pitched(e2)) }
-        val reading = (vm.uiState.value.display as TunerDisplay.Reading).reading
+        val reading = (vm.ready.display as TunerDisplay.Reading).reading
         assertEquals(1, reading.targetStringIndex)
         assertEquals(-500.0, reading.centsFromTarget, 1e-6)
     }
@@ -386,7 +392,7 @@ class TunerViewModelTest {
             // Un ViewModel nuevo con el mismo SavedStateHandle es lo que pasa al recrear el proceso.
             val after = viewModel(savedState = savedState)
             backgroundScope.launch { after.uiState.collect {} }
-            val state = after.uiState.value
+            val state = after.ready
             assertEquals(2, state.lockedStringIndex)
             assertTrue(state.isEditing)
             assertEquals(4, state.pickerStringIndex)
@@ -397,9 +403,9 @@ class TunerViewModelTest {
             after.onSaveDismissed()
             val cleared = viewModel(savedState = savedState)
             backgroundScope.launch { cleared.uiState.collect {} }
-            assertEquals(null, cleared.uiState.value.lockedStringIndex)
-            assertFalse(cleared.uiState.value.isEditing)
-            assertEquals(null, cleared.uiState.value.saveDialog)
+            assertEquals(null, cleared.ready.lockedStringIndex)
+            assertFalse(cleared.ready.isEditing)
+            assertEquals(null, cleared.ready.saveDialog)
         }
 
     @Test
@@ -410,14 +416,14 @@ class TunerViewModelTest {
             backgroundScope.launch { pro.uiState.collect {} }
             pro.onPermissionResult(MicPermission.GRANTED)
 
-            assertTrue(pro.uiState.value.storageUnavailable)
+            assertEquals(TunerContent.StorageUnavailable, pro.uiState.value.content)
             assertEquals(0, audio.opened)
 
             flaky.failReads = false
             pro.onStorageRetry()
 
-            assertFalse(pro.uiState.value.storageUnavailable)
-            assertEquals(BuiltInPresets.STANDARD, pro.uiState.value.profile)
+            assertTrue(pro.uiState.value.content is TunerContent.Ready)
+            assertEquals(BuiltInPresets.STANDARD, pro.ready.profile)
             assertEquals(1, audio.opened)
         }
 
@@ -430,7 +436,7 @@ class TunerViewModelTest {
 
         pro.onAddString()
         assertEquals(TunerMessage.StorageError, pro.uiState.value.message)
-        assertEquals(6, pro.uiState.value.profile.strings.size)
+        assertEquals(6, pro.ready.profile.strings.size)
 
         pro.onMessageShown()
         pro.onPresetSelected(BuiltInPresets.ALL.last())
@@ -446,7 +452,7 @@ class TunerViewModelTest {
         pro.onAddString()
         pro.onRemoveString()
 
-        assertEquals(6, pro.uiState.value.profile.strings.size)
+        assertEquals(6, pro.ready.profile.strings.size)
         assertEquals(1, audio.opened)
     }
 }

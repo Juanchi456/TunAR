@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -82,7 +84,7 @@ fun TunerRoute(
         if (activity?.isChangingConfigurations != true) viewModel.onScreenLeft()
     }
     TunerScreen(
-        state = state,
+        uiState = state,
         actions = TunerActions(
             onRequestPermission = permission.request,
             onOpenSettings = permission.openSettings,
@@ -137,10 +139,10 @@ class TunerActions(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TunerScreen(state: TunerUiState, actions: TunerActions) {
+fun TunerScreen(uiState: TunerUiState, actions: TunerActions) {
     val snackbar = remember { SnackbarHostState() }
-    val messageText = state.message?.let { messageFor(it) }
-    LaunchedEffect(state.message) {
+    val messageText = uiState.message?.let { messageFor(it) }
+    LaunchedEffect(uiState.message) {
         if (messageText != null) {
             snackbar.showSnackbar(messageText)
             actions.onMessageShown()
@@ -155,9 +157,10 @@ fun TunerScreen(state: TunerUiState, actions: TunerActions) {
             TopAppBar(
                 title = { Text(stringResource(R.string.title_pro)) },
                 actions = {
-                    // Marcado mientras la cuerda se detecta sola; con una cuerda fijada, tocarlo la libera.
-                    val auto = state.lockedStringIndex == null
-                    if (!state.storageUnavailable) {
+                    val ready = uiState.content as? TunerContent.Ready
+                    if (ready != null) {
+                        // Marcado mientras la cuerda se detecta sola; con una cuerda fijada, tocarlo la libera.
+                        val auto = ready.lockedStringIndex == null
                         IconToggleButton(checked = auto, onCheckedChange = { if (it) actions.onAutoSelected() }) {
                             Icon(
                                 if (auto) Icons.Filled.HdrAuto else Icons.Outlined.HdrAuto,
@@ -172,105 +175,120 @@ fun TunerScreen(state: TunerUiState, actions: TunerActions) {
             )
         },
     ) { padding ->
-        if (state.storageUnavailable) {
-            Column(
-                modifier = Modifier
+        when (val content = uiState.content) {
+            TunerContent.Loading -> Box(
+                Modifier
                     .padding(padding)
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                StateMessage(
-                    icon = Icons.Filled.ErrorOutline,
-                    title = stringResource(R.string.storage_error_title),
-                    body = stringResource(R.string.storage_error_body),
-                    action = stringResource(R.string.retry) to actions.onStorageRetry,
-                    tint = MaterialTheme.colorScheme.error,
-                )
-            }
-            return@Scaffold
+                    .fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) { CircularProgressIndicator() }
+            TunerContent.StorageUnavailable ->
+                Column(
+                    modifier = Modifier
+                        .padding(padding)
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    StateMessage(
+                        icon = Icons.Filled.ErrorOutline,
+                        title = stringResource(R.string.storage_error_title),
+                        body = stringResource(R.string.storage_error_body),
+                        action = stringResource(R.string.retry) to actions.onStorageRetry,
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
+            is TunerContent.Ready -> ProContent(
+                state = content,
+                actions = actions,
+                modifier = Modifier.padding(padding),
+            )
         }
-        Column(
+    }
+}
+
+/** El afinador con el perfil de trabajo, sus controles y sus diálogos. */
+@Composable
+private fun ProContent(state: TunerContent.Ready, actions: TunerActions, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        PresetSelector(
+            presets = state.presets,
+            savedProfiles = state.savedProfiles,
+            matchingPreset = state.matchingPreset,
+            onPresetSelected = actions.onPresetSelected,
+            onManageProfiles = actions.onOpenProfiles,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        TunerPanel(
+            display = state.display,
+            stringCount = state.profile.strings.size,
+            onRequestPermission = actions.onRequestPermission,
+            onOpenSettings = actions.onOpenSettings,
+            onRetry = actions.onRetry,
             modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .heightIn(min = if (state.isEditing) 300.dp else 400.dp)
+                .padding(vertical = 8.dp),
+        )
+
+        StringSelector(
+            strings = state.profile.strings,
+            offsetsCents = state.profile.strings.indices.map { state.profile.totalOffsetCents(it) },
+            activeIndex = state.activeStringIndex,
+            lockedIndex = state.lockedStringIndex,
+            tunedIndices = state.tunedStringIndices,
+            isEditing = state.isEditing,
+            onStringTapped = actions.onStringTapped,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = stringResource(
+                when {
+                    state.isEditing -> R.string.hint_editing
+                    state.lockedStringIndex != null -> R.string.hint_locked
+                    else -> R.string.hint_auto
+                },
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Spacer(Modifier.height(12.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
         ) {
-            PresetSelector(
-                presets = state.presets,
-                savedProfiles = state.savedProfiles,
-                matchingPreset = state.matchingPreset,
-                onPresetSelected = actions.onPresetSelected,
-                onManageProfiles = actions.onOpenProfiles,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            TunerPanel(
-                display = state.display,
-                stringCount = state.profile.strings.size,
-                onRequestPermission = actions.onRequestPermission,
-                onOpenSettings = actions.onOpenSettings,
-                onRetry = actions.onRetry,
-                modifier = Modifier
-                    .heightIn(min = if (state.isEditing) 300.dp else 400.dp)
-                    .padding(vertical = 8.dp),
-            )
-
-            StringSelector(
-                strings = state.profile.strings,
-                offsetsCents = state.profile.strings.indices.map { state.profile.totalOffsetCents(it) },
-                activeIndex = state.activeStringIndex,
-                lockedIndex = state.lockedStringIndex,
-                tunedIndices = state.tunedStringIndices,
-                isEditing = state.isEditing,
-                onStringTapped = actions.onStringTapped,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = stringResource(
-                    when {
-                        state.isEditing -> R.string.hint_editing
-                        state.lockedStringIndex != null -> R.string.hint_locked
-                        else -> R.string.hint_auto
-                    },
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            Spacer(Modifier.height(12.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-            ) {
-                FilledTonalButton(onClick = actions.onToggleEditing, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Icon(if (state.isEditing) Icons.Filled.Check else Icons.Filled.Edit, contentDescription = null)
-                    Spacer(Modifier.padding(4.dp))
-                    Text(stringResource(if (state.isEditing) R.string.edit_done else R.string.edit_start))
-                }
-                OutlinedButton(onClick = actions.onSaveClicked, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Icon(Icons.Filled.Save, contentDescription = null)
-                    Spacer(Modifier.padding(4.dp))
-                    Text(stringResource(R.string.save_profile))
-                }
+            FilledTonalButton(onClick = actions.onToggleEditing, modifier = Modifier.heightIn(min = 48.dp)) {
+                Icon(if (state.isEditing) Icons.Filled.Check else Icons.Filled.Edit, contentDescription = null)
+                Spacer(Modifier.padding(4.dp))
+                Text(stringResource(if (state.isEditing) R.string.edit_done else R.string.edit_start))
             }
-            if (state.isEditing) {
-                Spacer(Modifier.height(12.dp))
-                EditPanel(
-                    profile = state.profile,
-                    onReferenceChanged = actions.onReferenceChanged,
-                    onTuningSystemSelected = actions.onTuningSystemSelected,
-                    onTonicSelected = actions.onTonicSelected,
-                    onAddString = actions.onAddString,
-                    onRemoveString = actions.onRemoveString,
-                )
+            OutlinedButton(onClick = actions.onSaveClicked, modifier = Modifier.heightIn(min = 48.dp)) {
+                Icon(Icons.Filled.Save, contentDescription = null)
+                Spacer(Modifier.padding(4.dp))
+                Text(stringResource(R.string.save_profile))
             }
-            Spacer(Modifier.height(16.dp))
         }
+        if (state.isEditing) {
+            Spacer(Modifier.height(12.dp))
+            EditPanel(
+                profile = state.profile,
+                onReferenceChanged = actions.onReferenceChanged,
+                onTuningSystemSelected = actions.onTuningSystemSelected,
+                onTonicSelected = actions.onTonicSelected,
+                onAddString = actions.onAddString,
+                onRemoveString = actions.onRemoveString,
+            )
+        }
+        Spacer(Modifier.height(16.dp))
     }
 
     state.saveDialog?.let { dialog ->

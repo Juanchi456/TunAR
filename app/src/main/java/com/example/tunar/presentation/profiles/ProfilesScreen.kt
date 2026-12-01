@@ -45,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -53,7 +54,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.tunar.R
 import com.example.tunar.domain.model.ProfileName
 import com.example.tunar.domain.model.TuningProfile
@@ -68,15 +72,23 @@ fun ProfilesRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val currentOnBack by rememberUpdatedState(onBack)
+    LaunchedEffect(viewModel, lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.events.collect { event ->
+                when (event) {
+                    ProfilesEvent.ProfileLoaded -> currentOnBack()
+                }
+            }
+        }
+    }
     val shareTitle = stringResource(R.string.share_chooser_title)
     val shareTemplate = stringResource(R.string.share_text)
     ProfilesScreen(
         state = state,
         onBack = onBack,
-        onLoad = { profile ->
-            viewModel.onLoad(profile)
-            onBack()
-        },
+        onLoad = viewModel::onLoad,
         onShare = { profile ->
             val text = String.format(shareTemplate, profile.name, viewModel.shareCode(profile))
             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)

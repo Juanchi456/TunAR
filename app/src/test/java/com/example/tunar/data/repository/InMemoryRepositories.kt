@@ -1,12 +1,8 @@
 package com.example.tunar.data.repository
 
-import com.example.tunar.data.audio.MicrophoneDataSource
 import com.example.tunar.domain.model.BuiltInPresets
 import com.example.tunar.domain.model.DetectionConfig
-import com.example.tunar.domain.model.PitchSample
-import com.example.tunar.domain.model.SampleRateMeasurement
 import com.example.tunar.domain.model.TuningProfile
-import com.example.tunar.domain.repository.AudioRepository
 import com.example.tunar.domain.repository.ChromaticReferenceRepository
 import com.example.tunar.domain.repository.DetectionConfigRepository
 import com.example.tunar.domain.repository.TuningProfileRepository
@@ -17,18 +13,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
-class AudioRepositoryImpl(private val microphone: MicrophoneDataSource) : AudioRepository {
-
-    override fun pitchSamples(config: DetectionConfig): Flow<PitchSample> =
-        microphone.pitchSamples(config)
-
-    override suspend fun measureSampleRate(nominalRate: Int, durationMillis: Long): SampleRateMeasurement =
-        microphone.measureSampleRate(nominalRate, durationMillis)
-}
+// Repositorios en memoria (*fakes*) para las pruebas de los casos de uso y los ViewModels.
+// Están en el código de pruebas: la app usa Room y DataStore.
 
 /**
- * Perfiles en memoria: se pierden al cerrar la app. Se usa en las pruebas del ViewModel
- * (repositorio *fake*); la app usa [RoomTuningProfileRepository].
+ * Perfiles en memoria. La app usa [RoomTuningProfileRepository].
  */
 class InMemoryTuningProfileRepository : TuningProfileRepository {
 
