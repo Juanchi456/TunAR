@@ -21,7 +21,7 @@ Leer junto con:
 
 ## 2. Estado del repositorio
 
-- Rama `fase-1`, pusheada a GitHub el 01/12 (hasta `d7fa0ef`). Commit local `1deb957` (errores del almacenamiento en «Mis perfiles» y «Descartar»), sin pushear. El umbral de −42 dBFS, `SavedStateHandle` y renombrar perfiles quedan sin commitear hasta que el usuario lo pida. Commits anteriores:
+- Rama `fase-1`, todo commiteado y pusheado a GitHub el 01/12. Commits del 01/12: `1deb957` (errores del almacenamiento en «Mis perfiles» y «Descartar») y `b4fce19` (umbral de −42 dBFS, `SavedStateHandle` y renombrar perfiles). Commits anteriores:
   - `bb1fac5` Respaldo: excluir la configuración de detección del backup y la transferencia.
   - `0d82ab9` Calibración: FastYin por defecto y configuración guardada con DataStore.
   - `005a699` Persistencia: Room para perfiles, Hilt y código para compartir (RF04 y RF05).
