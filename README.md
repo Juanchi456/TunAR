@@ -132,7 +132,7 @@ flowchart TB
 
 | Capa | Contenido |
 |---|---|
-| **Presentación** | Una Activity con `NavHost` (rutas `chromatic`, `pro`, `profiles`, `calibration`) y barra inferior Cromático / Pro. ViewModels con `MutableStateFlow` privado expuesto con `asStateFlow()`, estados alternativos con `sealed interface` (por ejemplo `TunerContent` = `Loading` / `StorageUnavailable` / `Ready`), `collectAsStateWithLifecycle()` y `SavedStateHandle` para lo que se pierde si Android mata el proceso. `MicSession` comparte el permiso y el micrófono entre el cromático y el Pro; el micrófono está abierto solo mientras se ve la pantalla. |
+| **Presentación** | Una Activity con `NavHost` (rutas `chromatic`, `pro`, `profiles`, `calibration`) y barra inferior Cromático / Pro. ViewModels que exponen el estado como `StateFlow` de solo lectura (con `stateIn` cuando se arma combinando flujos, o con `MutableStateFlow` privado y `asStateFlow()`), estados alternativos con `sealed interface` (por ejemplo `TunerContent` = `Loading` / `StorageUnavailable` / `Ready`), `collectAsStateWithLifecycle()` y `SavedStateHandle` para lo que se pierde si Android mata el proceso. `MicSession` comparte el permiso y el micrófono entre el cromático y el Pro; el micrófono está abierto solo mientras se ve la pantalla. |
 | **Dominio** | Modelos inmutables que se validan al crearse (`TuningProfile`, `ProfileName`, `Pitch`), sistemas de afinación como tablas de razones, matemática musical, filtro de señal, formato del código para compartir, casos de uso e interfaces de los repositorios. |
 | **Datos** | Captura y análisis de audio, tono de referencia sintetizado, Room para los perfiles, DataStore para la configuración, mappers entre entidades y dominio, y traducción de errores de SQLite y de archivos a excepciones del dominio. |
 | **Inyección de dependencias** | Hilt (`di/AppModule.kt`). Los casos de uso se proveen con `@Provides` para no anotar clases del dominio con Hilt. |
@@ -142,7 +142,7 @@ flowchart TB
 | Tecnología | Para qué se usa |
 |---|---|
 | **Kotlin** | Lenguaje único del proyecto. Corrutinas y `Flow` para el audio en tiempo real sin bloquear la interfaz. |
-| **Jetpack Compose + Material 3** | Interfaz declarativa: el medidor de afinación se redibuja a partir del estado en cada lectura (unas 40 por segundo). Sin XML de pantallas. |
+| **Jetpack Compose + Material 3** | Interfaz declarativa: el medidor de afinación se redibuja a partir del estado en cada lectura (unas 43 por segundo). Sin XML de pantallas. |
 | **Navigation Compose** | Navegación entre las cuatro pantallas con una sola Activity. |
 | **ViewModel + StateFlow** | Estado de cada pantalla, que sobrevive a la rotación. `SharedFlow` para eventos de una sola vez (por ejemplo, volver al Pro al cargar un perfil). |
 | **Room** (con KSP) | Perfiles: datos estructurados del usuario con una relación 1–N (perfil y sus cuerdas), consultas por nombre, transacciones y esquema versionado para futuras migraciones. |
